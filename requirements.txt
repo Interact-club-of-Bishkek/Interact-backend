@@ -1,77 +1,32 @@
-# --- БАЗОВЫЕ УТИЛИТЫ ---
-python-dotenv==1.1.1
-attrs==25.3.0
-certifi==2025.7.9
-idna==3.10
-urllib3>=2.3.0
-cffi==1.17.1
-pycparser==2.22
-numpy<=2.0.0
-pillow>=11.1.0
+# Зависимости бэкенда и Telegram-бота (бот собирается из того же базового образа).
+# Здесь только то, что импортируется в коде; остальное подтягивается автоматически.
 
-# --- TELEGRAM BOT И СЕТЬ ---
-aiogram==3.15.0
-aiohttp==3.10.11
-yarl==1.18.3
-multidict==6.1.0
-aiofiles==24.1.0
-frozenlist==1.5.0
-aiohappyeyeballs==2.4.4
-aiosignal==1.3.2
-charset-normalizer==3.4.1
-requests==2.32.3
-
-# --- RAG (AI и Векторный поиск) ---
-sentence-transformers>=3.3.1
-transformers>=4.47.0
-huggingface-hub>=0.27.0
-safetensors>=0.4.5
-faiss-cpu>=1.9.0.post1
-# ЧТЕНИЕ PDF (не хватало для ai_service.py)
-pypdf>=5.1.0
-# ГЕНЕРАЦИЯ PDF (для backend/teatre)
-reportlab==4.2.5
-pydyf>=0.11.0
-openpyxl==3.1.2
-pyphen>=0.17.0
-# LLM & API
-groq>=0.13.1
-httpx>=0.28.1
-httpcore>=1.0.7
-h11>=0.14.0
-anyio>=4.7.0
-sniffio==1.3.1
-httpx-sse>=0.4.0
-filelock>=3.16.1
-regex>=2024.11.6
-tqdm>=4.67.1
-
-# --- WEB/BACKEND (Django, DRF) ---
+# --- Django и API ---
 Django==5.1.4
 djangorestframework==3.15.2
+djangorestframework_simplejwt==5.3.1
 django-cors-headers==4.6.0
 django-jazzmin==3.0.1
-djangorestframework_simplejwt==5.3.1
 drf-yasg==1.21.8
+python-dotenv==1.1.1
+
+# --- Сервер и база данных ---
 gunicorn==23.0.0
 psycopg2-binary==2.9.10
-SQLAlchemy==2.0.36
-asgiref==3.8.1
-sqlparse==0.5.3
-pytz==2024.2
-PyJWT==2.10.1
-uritemplate==4.1.1
-langchain>=0.3.0
-langchain-core>=0.3.0
-langchain-community>=0.3.0
-langchain-groq>=0.2.0
-# --- ПРОЧИЕ УТИЛИТЫ ---
-magic-filter==1.0.12
-pydantic==2.9.2
-pydantic_core==2.23.4
-typing_extensions>=4.13.0
-typing-inspect==0.9.0
-PyYAML==6.0.2
-opencv-python-headless>=4.10.0.84
-pyzbar==0.1.9
-qrcode==8.0
+
+# --- Файлы, PDF и Excel ---
+pillow>=11.1.0
+reportlab==4.2.5
+openpyxl==3.1.2
+
+# --- ИИ-чат по правилам клуба (users/views.py: ai_pdf_chat) ---
+# langchain 1.x убрал langchain.prompts и load_qa_chain, поэтому держимся ветки 0.3
+langchain>=0.3,<1.0
+langchain-core>=0.3,<1.0
+langchain-community>=0.3,<1.0
+langchain-groq>=0.2,<1.0
+pypdf>=5.1.0
+
+# --- Telegram-бот ---
+aiogram==3.15.0
+requests==2.32.3

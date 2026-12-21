@@ -8,4 +8,7 @@ venv/
 media/
 staticfiles/
 faiss_index.bin
-chunks.pkl
+chunks.pkl.git/
+.vscode/
+.DS_Store
+*.md
