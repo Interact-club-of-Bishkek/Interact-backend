@@ -40,13 +40,13 @@
 <ol>
   <li>Человек пишет боту мониторинга <code>/id</code> и получает свой id. Для группы — добавьте бота в группу и напишите там <code>/id</code>.</li>
   <li>Допишите id через запятую в <code>MONITOR_CHAT_IDS</code> в <code>.env</code>.</li>
-  <li>Перезапустите мониторинг: <code>docker compose up -d monitor</code>. Бот пришлёт «Мониторинг запущен».</li>
+  <li>Перезапустите мониторинг: <code>docker compose up -d --no-deps monitor</code>. Флаг <code>--no-deps</code> важен: без него Docker перезапустит и сайт, потому что у них общий <code>.env</code>. Бот пришлёт «Мониторинг запущен».</li>
 </ol>
 
 <h3>Сменить бота</h3>
 <ol>
   <li>В @BotFather: <code>/newbot</code>, придумайте имя, скопируйте токен.</li>
-  <li>Впишите токен в <code>MONITOR_BOT_TOKEN</code>, перезапустите мониторинг.</li>
+  <li>Впишите токен в <code>MONITOR_BOT_TOKEN</code> и перезапустите мониторинг той же командой.</li>
 </ol>
 <div class="callout callout-warning">
   <p class="mb-0">Не используйте для мониторинга токен бота клуба, если тот запущен: два процесса с одним токеном мешают друг другу получать сообщения. Если всё же нужно, поставьте <code>MONITOR_COMMANDS=0</code>, тогда уведомления будут работать без команд.</p>

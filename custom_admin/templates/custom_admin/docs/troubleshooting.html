@@ -43,7 +43,7 @@ docker compose logs --tail 80 backend</code></pre>
 </table>
 
 <h2>Мониторинг завален сообщениями</h2>
-<p>Значит, одна и та же ошибка повторяется много раз: это настоящая проблема, её нужно чинить. Временно можно остановить мониторинг командой <code>docker compose stop monitor</code>. Не забудьте потом запустить его снова: <code>docker compose up -d monitor</code>.</p>
+<p>Значит, одна и та же ошибка повторяется много раз: это настоящая проблема, её нужно чинить. Временно можно остановить мониторинг командой <code>docker compose stop monitor</code>. Не забудьте потом запустить его снова: <code>docker compose up -d --no-deps monitor</code>.</p>
 
 <h2>Кому писать</h2>
 <p>Если проблема в коде, создайте issue на <a href="https://github.com/Interact-club-of-Bishkek/Interact-backend/issues" target="_blank">GitHub</a>. Приложите адрес страницы, время, что делали и traceback из Telegram.</p>
