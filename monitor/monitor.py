@@ -54,7 +54,8 @@ TZ = timezone(timedelta(hours=6))  # Asia/Bishkek, без перехода на 
 FAILS_BEFORE_ALERT = 2             # столько проверок подряд должно упасть
 REMIND_EVERY = 6 * 3600            # повтор предупреждения о ресурсах
 DEDUP_WINDOW = 15 * 60             # одинаковая ошибка не чаще раза в 15 минут
-TG_LIMIT = 3900                    # запас до лимита Telegram в 4096 символов
+TG_LIMIT = 3900
+RESTART_GRACE = 120                # секунд тишины об ошибках nginx после перезапуска бэкенда                    # запас до лимита Telegram в 4096 символов
 
 
 def now():
@@ -329,6 +330,10 @@ def _is_traceback_body(line):
                                                   "The above exception")))
 
 
+BACKEND_RESTART_NOISE = re.compile(r"connect\(\) failed \(111|\" 502 |\" 504 |upstream timed out|"
+                                   r"no live upstreams|could not be resolved")
+
+
 def extract_events(service, text):
     """Разбивает лог на события: строка с ошибкой вместе с traceback, если он идёт следом."""
     pattern = ERROR_PATTERNS.get(service)
@@ -385,6 +390,7 @@ class Monitor:
         self.stats = self.empty_stats()
         self.last_report_day = now().date() if now().hour >= REPORT_HOUR else None
         self.started = time.time()
+        self.restart_grace_until = 0  # пока бэкенд перезапускается, его 502 в nginx — не новость
 
     @staticmethod
     def empty_stats():
@@ -459,6 +465,8 @@ class Monitor:
                 problems.append(f"перезапустился сам (всего перезапусков: {c['restarts']})")
             elif prev and c["started"] != prev["started"] and c["status"] == "running":
                 self.alert(f"🔄 Контейнер <b>{esc(c['name'])}</b> перезапущен (деплой или ручной перезапуск)")
+            if service == "backend" and prev and (c["started"] != prev["started"] or c["status"] != "running"):
+                self.restart_grace_until = time.time() + RESTART_GRACE
             if prev and prev["status"] != "running" and c["status"] == "running":
                 self.alert(f"✅ Контейнер <b>{esc(c['name'])}</b> снова работает")
             if problems:
@@ -491,6 +499,9 @@ class Monitor:
                 continue
             self.log_since[service] = until
             for event in extract_events(service, text):
+                if (service == "nginx" and time.time() < self.restart_grace_until
+                        and BACKEND_RESTART_NOISE.search(event)):
+                    continue  # запросы, пришедшие в секунды перезапуска бэкенда
                 self.stats["errors"] += 1
                 self.recent_errors.append((now(), service, event))
                 sig = signature(service, event)
