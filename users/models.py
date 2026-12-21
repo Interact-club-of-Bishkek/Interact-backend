@@ -2,7 +2,10 @@ import random
 import string
 import os
 import uuid
+from decimal import Decimal
+
 from django.db import models
+from django.db.models.functions import Coalesce
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.text import slugify
@@ -197,6 +200,27 @@ class ActivityTask(models.Model):
         verbose_name_plural = "Справочник заданий"
         ordering = ['order', 'title']
 
+class ActivitySubmissionQuerySet(models.QuerySet):
+    """Массовые update()/delete() не вызывают save(), поэтому пересчитываем баллы сами."""
+
+    def _volunteer_ids(self):
+        return set(self.values_list('volunteer_id', flat=True))
+
+    def update(self, **kwargs):
+        volunteer_ids = self._volunteer_ids()
+        result = super().update(**kwargs)
+        if 'volunteer' in kwargs or 'volunteer_id' in kwargs:
+            volunteer_ids |= self._volunteer_ids()
+        recalc_points_for(volunteer_ids)
+        return result
+
+    def delete(self):
+        volunteer_ids = self._volunteer_ids()
+        result = super().delete()
+        recalc_points_for(volunteer_ids)
+        return result
+
+
 class ActivitySubmission(models.Model):
     STATUS_CHOICES = [
         ('pending', 'На проверке'),
@@ -230,18 +254,21 @@ class ActivitySubmission(models.Model):
     created_at = models.DateTimeField("Дата подачи", auto_now_add=True)
     description = models.TextField("Комментарий/Отчет", blank=True, null=True) 
     quantity = models.IntegerField(default=1)
-    
-    def save(self, *args, **kwargs):
-        is_new = self.pk is None
-        old_status = None
 
-        if not is_new:
-            old_status = ActivitySubmission.objects.get(pk=self.pk).status
+    objects = ActivitySubmissionQuerySet.as_manager()
+
+    def save(self, *args, **kwargs):
+        # Пересчитываем при любом изменении: статус, баллы, количество, задание, волонтёр.
+        # Раньше пересчёт был только при смене статуса, и правка баллов терялась.
+        old_volunteer_id = None
+        if self.pk:
+            old_volunteer_id = (
+                ActivitySubmission.objects.filter(pk=self.pk).values_list('volunteer_id', flat=True).first()
+            )
 
         super().save(*args, **kwargs)
 
-        if is_new or old_status != self.status:
-            recalc_volunteer_points(self.volunteer_id)
+        recalc_points_for({self.volunteer_id, old_volunteer_id})
 
     def delete(self, *args, **kwargs):
         vol_id = self.volunteer_id
@@ -562,7 +589,39 @@ class SponsorTask(models.Model):
         ordering = ['-created_at']
 
 
-from decimal import Decimal
+
+def approved_points_subquery(**filters):
+    """Сумма баллов по принятым отчётам волонтёра (для annotate).
+
+    Через подзапрос, а не Sum по JOIN: иначе соседние JOIN (например, жёлтые
+    карточки) размножают строки, и сумма умножается на их количество.
+    """
+    total = (
+        ActivitySubmission.objects
+        .filter(volunteer=models.OuterRef('pk'), status='approved', **filters)
+        .order_by()
+        .values('volunteer')
+        .annotate(total=models.Sum(
+            Coalesce(
+                'points_awarded',
+                models.F('task__points') * models.F('quantity'),
+                output_field=models.DecimalField(max_digits=10, decimal_places=1),
+            )
+        ))
+        .values('total')
+    )
+    return Coalesce(
+        models.Subquery(total, output_field=models.DecimalField(max_digits=10, decimal_places=1)),
+        models.Value(Decimal('0')),
+        output_field=models.DecimalField(max_digits=10, decimal_places=1),
+    )
+
+
+def recalc_points_for(volunteer_ids):
+    for volunteer_id in volunteer_ids:
+        if volunteer_id:
+            recalc_volunteer_points(volunteer_id)
+
 
 def recalc_volunteer_points(volunteer_id):
     # Достаем все принятые заявки волонтера вместе с привязанными заданиями

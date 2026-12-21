@@ -1,4 +1,6 @@
 import json
+from decimal import Decimal, InvalidOperation
+
 from django.http import JsonResponse
 from django.views.generic import TemplateView
 from django.contrib.auth.mixins import UserPassesTestMixin
@@ -7,11 +9,8 @@ from django.contrib.auth.decorators import user_passes_test
 from django.shortcuts import get_object_or_404
 from django.db.models import Count, Q
 
-from users.models import Volunteer, AppSettings, ActivitySubmission
-from projects.models import Project  # Убедись, что путь к модели Project правильный!
-
-# 👇 ИМПОРТИРУЕМ НОВУЮ МОДЕЛЬ ЗАЯВОК (замени 'commands' на свое приложение, если нужно)
-from users.models import RecruitmentApplication 
+from projects.models import Project
+from users.models import ActivitySubmission, ActivityTask, AppSettings, RecruitmentApplication, Volunteer
 
 
 def is_admin_or_curator(user):
@@ -113,10 +112,26 @@ def handle_submission(request):
 def update_volunteer_points(request):
     data = json.loads(request.body)
     vol_id = data.get('id')
-    points_to_add = int(data.get('points', 0))
-    
+    try:
+        points_to_add = Decimal(str(data.get('points', 0)))
+    except (InvalidOperation, ValueError):
+        return JsonResponse({"error": "Некорректное число баллов"}, status=400)
+
     volunteer = get_object_or_404(Volunteer, id=vol_id)
-    volunteer.point = (volunteer.point or 0) + points_to_add
-    volunteer.save()
-    
+
+    # Раньше баллы прибавлялись прямо к Volunteer.point и пропадали при следующем
+    # пересчёте. Теперь это принятый отчёт-корректировка, и он входит в сумму.
+    task, _ = ActivityTask.objects.get_or_create(
+        title="✍️ Ручная корректировка баллов",
+        defaults={'points': 0, 'is_flexible': True},
+    )
+    ActivitySubmission.objects.create(
+        volunteer=volunteer,
+        task=task,
+        status='approved',
+        points_awarded=points_to_add,
+        description=f"Корректировка администратором {request.user}",
+    )
+
+    volunteer.refresh_from_db(fields=['point'])
     return JsonResponse({"status": "success", "new_points": volunteer.point})

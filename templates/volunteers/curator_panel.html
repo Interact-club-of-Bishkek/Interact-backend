@@ -1268,7 +1268,7 @@
                 const day = dateObj.getDate().toString().padStart(2, '0');
                 const monthStr = dateObj.toLocaleDateString('ru-RU', { month: 'short' }).replace('.', '').slice(0, 3).toUpperCase();
                 const taskTitle = s.task_details?.title || 'Задание';
-                const points = (s.status === 'approved' && s.points_awarded !== null) ? s.points_awarded : (s.task_details?.points || 0);
+                const points = (s.points_awarded !== null && s.points_awarded !== undefined) ? parseFloat(s.points_awarded) : (parseFloat(s.task_details?.points) || 0) * (parseInt(s.quantity) || 1);
                 const escapeHTML = (str) => str ? str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;") : '';
                 const comment = escapeHTML(s.description) || '<span class="italic text-gray-600">Нет комментария</span>';
 

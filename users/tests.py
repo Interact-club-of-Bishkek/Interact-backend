@@ -175,3 +175,102 @@ class PublicEndpointsTests(TestCase):
     def test_removed_broken_pdf_endpoints(self):
         # Раньше эти адреса отдавали ФИО и телефоны без авторизации и падали с 500
         self.assertEqual(APIClient().get("/api/download/interviews/").status_code, 404)
+
+
+class PointsCalculationTests(TestCase):
+    """Баллы волонтёра (Volunteer.point) должны совпадать с суммой принятых отчётов."""
+
+    def setUp(self):
+        AppSettings.objects.create(is_points_submission_open=True)
+        self.task = ActivityTask.objects.create(title="Раздача листовок", points=Decimal("2"))
+        self.direction = VolunteerDirection.objects.create(name="Медиа")
+        self.leader = make_user("leader")
+        self.command = Command.objects.create(title="Медиа", slug="media", leader=self.leader, direction=self.direction)
+        self.volunteer = make_user("vol")
+        self.client = APIClient()
+
+    def points(self):
+        self.volunteer.refresh_from_db()
+        return self.volunteer.point
+
+    def submit(self, **extra):
+        return ActivitySubmission.objects.create(
+            volunteer=self.volunteer, task=self.task, command=self.command, **extra
+        )
+
+    def test_approve_all_updates_points(self):
+        self.submit(quantity=3)
+        self.submit()
+        self.client.force_authenticate(self.leader)
+        resp = self.client.post("/api/curator/submissions/approve_all/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self.points(), Decimal("8"))
+
+    def test_changing_points_of_approved_report_updates_total(self):
+        sub = self.submit(status="approved")
+        self.assertEqual(self.points(), Decimal("2"))
+        self.client.force_authenticate(self.leader)
+        resp = self.client.patch(
+            f"/api/curator/submissions/{sub.id}/", {"status": "approved", "points_awarded": "5"}, format="json"
+        )
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.points(), Decimal("5"))
+
+    def test_bulk_delete_updates_points(self):
+        self.submit(status="approved")
+        ActivitySubmission.objects.filter(volunteer=self.volunteer).delete()
+        self.assertEqual(self.points(), Decimal("0"))
+
+    def test_admin_bulk_actions_update_points(self):
+        from django.contrib.admin.sites import site
+        from django.test import RequestFactory
+
+        self.submit()
+        admin_user = make_user("root", role="admin", is_superuser=True, is_staff=True)
+        model_admin = site._registry[ActivitySubmission]
+        request = RequestFactory().post("/")
+        request.user = admin_user
+        model_admin.approve_selected(request, ActivitySubmission.objects.all())
+        self.assertEqual(self.points(), Decimal("2"))
+
+    def test_list_total_not_multiplied_by_yellow_cards(self):
+        from users.models import YellowCard
+
+        self.submit(status="approved", quantity=5)  # 10 баллов
+        YellowCard.objects.create(volunteer=self.volunteer, issued_by=self.leader)
+        YellowCard.objects.create(volunteer=self.volunteer, issued_by=self.leader)
+
+        self.client.force_authenticate(self.leader)
+        resp = self.client.get("/api/list/")
+        row = next(v for v in resp.data if v["id"] == self.volunteer.id)
+        self.assertEqual(Decimal(row["calculated_total"]), Decimal("10"))
+        self.assertEqual(Decimal(row["local_points"]), Decimal("10"))
+        self.assertEqual(row["yellow_card_count"], 2)
+
+    def test_manual_bonus_survives_recalculation(self):
+        admin_user = make_user("root", role="admin", is_superuser=True, is_staff=True)
+        self.client.force_login(admin_user)
+        resp = self.client.post("/api/update-points/", {"id": self.volunteer.id, "points": 7}, format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self.points(), Decimal("7"))
+
+        self.submit(status="approved")  # любой следующий пересчёт
+        self.assertEqual(self.points(), Decimal("9"))
+
+
+class RecalcPointsCommandTests(TestCase):
+    def test_fixes_stale_points(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        task = ActivityTask.objects.create(title="Задание", points=Decimal("3"))
+        volunteer = make_user("vol")
+        ActivitySubmission.objects.create(volunteer=volunteer, task=task, status="approved")
+        Volunteer.objects.filter(id=volunteer.id).update(point=Decimal("100"))  # «сломанные» данные
+
+        out = StringIO()
+        call_command("recalc_points", stdout=out)
+        volunteer.refresh_from_db()
+        self.assertEqual(volunteer.point, Decimal("3"))
+        self.assertIn("100", out.getvalue())

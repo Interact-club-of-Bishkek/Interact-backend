@@ -51,6 +51,7 @@ from projects.models import Project, TeamMember
 from directions.models import VolunteerDirection
 from commands.models import Command
 from .models import (
+    approved_points_subquery,
     AppSettings, Attendance, Recruitment, RecruitmentApplication, RecruitmentAttachment, RecruitmentQuestion, Volunteer, ActivityTask, ActivitySubmission, YellowCard, ChatSession, ChatMessage, 
     MiniTeam, MiniTeamMembership, SponsorTask
 )
@@ -622,30 +623,8 @@ class VolunteerListView(generics.ListAPIView):
         qs = Volunteer.objects.prefetch_related('direction', 'volunteer_commands')
 
         qs = qs.annotate(
-            calculated_total=Coalesce(
-                Sum(
-                    Coalesce(
-                        'submissions__points_awarded', 
-                        F('submissions__task__points') * F('submissions__quantity'),
-                        output_field=DecimalField()
-                    ), 
-                    filter=Q(submissions__status='approved')
-                ),
-                Value(0),
-                output_field=DecimalField()
-            ),
-            local_points=Coalesce(
-                Sum(
-                    Coalesce(
-                        'submissions__points_awarded', 
-                        F('submissions__task__points') * F('submissions__quantity'),
-                        output_field=DecimalField()
-                    ), 
-                    filter=Q(submissions__command__in=managed_commands, submissions__status='approved')
-                ), 
-                Value(0), 
-                output_field=DecimalField()
-            ),
+            calculated_total=approved_points_subquery(),
+            local_points=approved_points_subquery(command__in=managed_commands),
             yellow_card_count=Count('yellow_cards', distinct=True)
         )
         return qs.order_by('name')
