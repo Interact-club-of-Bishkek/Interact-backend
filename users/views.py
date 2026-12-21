@@ -620,7 +620,7 @@ class VolunteerListView(generics.ListAPIView):
     def get_queryset(self):
         user = self.request.user
         managed_commands = Command.objects.filter(Q(leader=user) | Q(direction__responsible=user))
-        qs = Volunteer.objects.prefetch_related('direction', 'volunteer_commands')
+        qs = Volunteer.objects.filter(is_active=True).prefetch_related('direction', 'volunteer_commands')
 
         qs = qs.annotate(
             calculated_total=approved_points_subquery(),
@@ -683,7 +683,10 @@ class VolunteerViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         if not is_management(self.request.user):
             raise PermissionDenied("Удалять волонтёров может только администрация клуба.")
-        instance.delete()
+        if instance.pk == self.request.user.pk:
+            raise PermissionDenied("Нельзя отключить собственный аккаунт.")
+        # Волонтёра не удаляем из базы: отчёты, баллы и история остаются, а вход отключается
+        Volunteer.objects.filter(pk=instance.pk).update(is_active=False)
 
 
 class AttendanceViewSet(viewsets.ViewSet):

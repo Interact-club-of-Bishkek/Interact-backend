@@ -111,6 +111,54 @@
             <div id="toggleBtnWrapper" class="mt-5 text-center">
                 <p onclick="toggleAuth()" id="toggleBtn" class="link-text m-0 inline-block"></p>
             </div>
+            <div id="forgotWrap" class="mt-3 text-center">
+                <p onclick="showReset()" class="link-text m-0 inline-block text-xs" id="forgotLink">Забыли пароль?</p>
+            </div>
+        </div>
+
+        <!-- Сброс пароля по коду из письма -->
+        <div id="resetSection" class="hidden">
+            <div class="flex items-center gap-3 mb-6">
+                <button type="button" onclick="hideReset()" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 text-gray-400">
+                    <i class="fas fa-arrow-left text-xs"></i>
+                </button>
+                <h2 class="text-lg font-bold text-white">Сброс пароля</h2>
+            </div>
+
+            <form id="resetRequestForm" onsubmit="requestResetCode(event)">
+                <p class="text-xs text-gray-400 mb-4 leading-relaxed">Введите логин или email из профиля. Мы пришлём на почту код из 6 цифр.</p>
+                <div class="input-group">
+                    <input type="text" id="resetIdentifier" class="input-field" placeholder="Логин или email" required autocomplete="username">
+                    <i class="fas fa-envelope input-icon"></i>
+                </div>
+                <button type="submit" id="resetRequestBtn" class="btn-primary">
+                    <span>Получить код</span>
+                    <i class="fas fa-paper-plane"></i>
+                </button>
+            </form>
+
+            <form id="resetConfirmForm" class="hidden" onsubmit="confirmResetCode(event)">
+                <p class="text-xs text-gray-400 mb-4 leading-relaxed" id="resetSentText"></p>
+                <div class="input-group">
+                    <input type="text" id="resetCode" class="input-field" placeholder="Код из письма" inputmode="numeric" maxlength="6" required autocomplete="one-time-code">
+                    <i class="fas fa-key input-icon"></i>
+                </div>
+                <div class="input-group">
+                    <input type="password" id="resetPass" class="input-field" placeholder="Новый пароль" minlength="8" required autocomplete="new-password">
+                    <i class="fas fa-lock input-icon"></i>
+                </div>
+                <div class="input-group">
+                    <input type="password" id="resetPass2" class="input-field" placeholder="Повторите пароль" minlength="8" required autocomplete="new-password">
+                    <i class="fas fa-lock input-icon"></i>
+                </div>
+                <button type="submit" id="resetConfirmBtn" class="btn-primary">
+                    <span>Сменить пароль</span>
+                    <i class="fas fa-check"></i>
+                </button>
+                <div class="mt-4 text-center">
+                    <p onclick="resendResetCode()" class="link-text m-0 inline-block text-xs">Отправить код ещё раз</p>
+                </div>
+            </form>
         </div>
 
         <div id="appSection" class="hidden">
@@ -304,6 +352,7 @@
             const toggleBtn = document.getElementById('toggleBtn');
             const tosGroup = document.getElementById('tosGroup');
             
+            document.getElementById('forgotWrap').classList.toggle('hidden', !isLogin);
             if (isLogin) {
                 tosGroup.classList.add('hidden'); // Скрываем правила
                 document.getElementById('authBtn').disabled = false; // Кнопка "Войти" всегда активна
@@ -324,6 +373,99 @@
                 toggleBtn.innerHTML = t.haveAcc;
                 toggleBtn.style.pointerEvents = "auto";
                 toggleBtn.onclick = toggleAuth;
+            }
+        }
+
+        // ---------- Сброс пароля ----------
+        function showReset() {
+            document.getElementById('authSection').classList.add('hidden');
+            document.getElementById('resetSection').classList.remove('hidden');
+            document.getElementById('resetRequestForm').classList.remove('hidden');
+            document.getElementById('resetConfirmForm').classList.add('hidden');
+            const login = document.getElementById('userLogin').value.trim();
+            if (login) document.getElementById('resetIdentifier').value = login;
+            document.getElementById('resetIdentifier').focus();
+        }
+
+        function hideReset() {
+            document.getElementById('resetSection').classList.add('hidden');
+            document.getElementById('authSection').classList.remove('hidden');
+        }
+
+        async function sendResetRequest() {
+            const identifier = document.getElementById('resetIdentifier').value.trim();
+            const res = await fetch('/api/password-reset/request/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ identifier })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const msg = res.status === 429 ? 'Слишком много попыток. Попробуйте через час.' : (data.error || 'Не получилось отправить код');
+                throw new Error(msg);
+            }
+            return data;
+        }
+
+        async function requestResetCode(e) {
+            e.preventDefault();
+            setLoading('resetRequestBtn', true);
+            try {
+                const data = await sendResetRequest();
+                document.getElementById('resetSentText').textContent = data.detail;
+                document.getElementById('resetRequestForm').classList.add('hidden');
+                document.getElementById('resetConfirmForm').classList.remove('hidden');
+                document.getElementById('resetCode').focus();
+            } catch (err) {
+                showToast(err.message);
+            } finally {
+                setLoading('resetRequestBtn', false);
+            }
+        }
+
+        async function resendResetCode() {
+            try {
+                await sendResetRequest();
+                showToast('Новый код отправлен', 'success');
+            } catch (err) {
+                showToast(err.message);
+            }
+        }
+
+        async function confirmResetCode(e) {
+            e.preventDefault();
+            const pass = document.getElementById('resetPass').value;
+            if (pass !== document.getElementById('resetPass2').value) {
+                showToast('Пароли не совпадают');
+                return;
+            }
+            setLoading('resetConfirmBtn', true);
+            try {
+                const res = await fetch('/api/password-reset/confirm/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        identifier: document.getElementById('resetIdentifier').value.trim(),
+                        code: document.getElementById('resetCode').value.trim(),
+                        new_password: pass
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showToast(res.status === 429 ? 'Слишком много попыток. Попробуйте через час.' : (data.error || 'Ошибка'));
+                    return;
+                }
+                showToast(data.detail, 'success');
+                document.getElementById('userLogin').value = data.login || '';
+                document.getElementById('userPass').value = '';
+                ['resetCode', 'resetPass', 'resetPass2'].forEach(id => document.getElementById(id).value = '');
+                if (!isLogin) toggleAuth();
+                hideReset();
+                document.getElementById('userPass').focus();
+            } catch (err) {
+                showToast('Нет связи с сервером');
+            } finally {
+                setLoading('resetConfirmBtn', false);
             }
         }
 

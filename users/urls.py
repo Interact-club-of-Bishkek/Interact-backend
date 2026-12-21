@@ -1,5 +1,8 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
+from users.president_views import (
+    PresidentSettingsView, PresidentVolunteerListView, PresidentVolunteerUpdateView,
+)
 from users.views import (
     ActiveRecruitmentView, DeductPointsView, RecruitmentApplicationListCreateView, RecruitmentApplicationUpdateStatusView, Stage3TablePDFView, VolunteerLoginView, VolunteerRegisterView, VolunteerProfileView,
     VolunteerActivityViewSet, DiscoveryListView, CuratorSubmissionViewSet,
@@ -87,6 +90,11 @@ urlpatterns = [
     path('bailiff-base-panel/', BailiffBasePanelView.as_view(), name='bailiff_base_panel'),
 
     path('api/chat/', ai_pdf_chat, name='ai_pdf_chat'),
+
+    # --- Кабинет президента: рубильники и волонтёры ---
+    path('api/president/settings/', PresidentSettingsView.as_view(), name='president-settings'),
+    path('api/president/volunteers/', PresidentVolunteerListView.as_view(), name='president-volunteers'),
+    path('api/president/volunteers/<int:pk>/', PresidentVolunteerUpdateView.as_view(), name='president-volunteer-update'),
 
 
     # --- Заявки новых волонтеров ---

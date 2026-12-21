@@ -62,6 +62,13 @@
             <button onclick="switchTab('volunteers')" id="tab-volunteers" class="side-btn">
                 <i class="fas fa-hands-helping w-5"></i> Набор волонтеров
             </button>
+            <div class="text-[10px] font-black uppercase tracking-widest text-gray-600 px-5 mt-6 mb-2">Управление</div>
+            <button onclick="switchTab('members')" id="tab-members" class="side-btn">
+                <i class="fas fa-user-cog w-5"></i> Волонтёры
+            </button>
+            <button onclick="switchTab('settings')" id="tab-settings" class="side-btn">
+                <i class="fas fa-sliders-h w-5"></i> Настройки сайта
+            </button>
         </nav>
         <div class="p-4 md:p-6 border-t border-white/5">
             <button onclick="logout()" class="w-full py-3 rounded-xl bg-red-500/10 text-red-500 font-bold uppercase text-xs hover:bg-red-500 hover:text-white transition">
@@ -81,7 +88,7 @@
                     <h1 id="pageTitle" class="text-xl md:text-3xl font-black uppercase italic tracking-wide truncate">Набор в команды</h1>
                 </div>
                 
-                <div class="flex flex-col sm:flex-row xl:flex-row items-center gap-3 w-full xl:w-auto flex-wrap">
+                <div id="appControls" class="flex flex-col sm:flex-row xl:flex-row items-center gap-3 w-full xl:w-auto flex-wrap">
                     <!-- Поисковик по ФИО -->
                     <div class="relative w-full sm:w-auto flex-1 xl:w-48">
                         <input type="text" id="searchInput" oninput="handleSearch(this.value)" placeholder="Поиск по ФИО..." class="w-full bg-black/40 border border-white/10 rounded-xl pl-10 pr-4 py-3 sm:py-2 text-xs font-bold text-white focus:outline-none focus:border-primary transition">
@@ -125,6 +132,41 @@
 
         <section id="sec-volunteers" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-6 pb-20 hidden">
             <div class="col-span-full text-center py-20 text-gray-500"><i class="fas fa-circle-notch fa-spin text-3xl"></i></div>
+        </section>
+
+        <!-- Управление волонтёрами -->
+        <section id="sec-members" class="pb-20 hidden">
+            <div class="glass-card p-4 md:p-5 mb-4 flex flex-col md:flex-row gap-3">
+                <div class="relative flex-1">
+                    <input type="text" id="memberSearch" oninput="onMemberSearch()" placeholder="Поиск: ФИО, логин, телефон, email" class="w-full bg-black/40 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-xs font-bold text-white focus:outline-none focus:border-primary transition">
+                    <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 text-xs"></i>
+                </div>
+                <select id="memberStatus" onchange="loadMembers(true)" class="bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-xs font-bold uppercase text-white focus:outline-none focus:border-primary">
+                    <option value="active">Активные</option>
+                    <option value="inactive">Отключённые</option>
+                    <option value="all">Все</option>
+                </select>
+                <select id="memberRole" onchange="loadMembers(true)" class="bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-xs font-bold uppercase text-white focus:outline-none focus:border-primary">
+                    <option value="">Все роли</option>
+                </select>
+            </div>
+            <p class="text-xs text-gray-500 mb-4 px-1">Отключённый волонтёр не может войти на сайт, но его баллы, отчёты и история сохраняются. Его можно включить обратно в любой момент.</p>
+            <div id="membersCount" class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3 px-1"></div>
+            <div id="membersList" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
+            <div class="text-center mt-6">
+                <button id="membersMore" onclick="loadMembers(false)" class="hidden px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-xs font-black uppercase text-gray-300 hover:text-white hover:bg-white/10 transition">Показать ещё</button>
+            </div>
+        </section>
+
+        <!-- Рубильники сайта -->
+        <section id="sec-settings" class="pb-20 hidden">
+            <div class="glass-card p-5 md:p-8 max-w-2xl">
+                <h3 class="text-sm font-black uppercase tracking-widest text-gray-400 mb-6">Что сейчас открыто на сайте</h3>
+                <div id="settingsList" class="flex flex-col gap-3">
+                    <div class="text-center py-10 text-gray-500"><i class="fas fa-circle-notch fa-spin text-2xl"></i></div>
+                </div>
+                <p class="text-xs text-gray-500 mt-6 leading-relaxed">Изменения действуют сразу. Те же переключатели есть в админке в разделе «Настройки системы».</p>
+            </div>
         </section>
     </main>
 
@@ -562,11 +604,19 @@
             state.activeTab = tab;
             state.filterValue = 'all';
             
-            document.getElementById('tab-commands').classList.toggle('active', tab === 'commands');
-            document.getElementById('tab-volunteers').classList.toggle('active', tab === 'volunteers');
-            
-            document.getElementById('sec-commands').classList.toggle('hidden', tab !== 'commands');
-            document.getElementById('sec-volunteers').classList.toggle('hidden', tab !== 'volunteers');
+            ['commands', 'volunteers', 'members', 'settings'].forEach(t => {
+                document.getElementById('tab-' + t).classList.toggle('active', tab === t);
+                document.getElementById('sec-' + t).classList.toggle('hidden', tab !== t);
+            });
+
+            const isManageTab = tab === 'members' || tab === 'settings';
+            document.getElementById('appControls').classList.toggle('hidden', isManageTab);
+            if (isManageTab) {
+                document.getElementById('pageTitle').innerText = tab === 'members' ? 'Волонтёры' : 'Настройки сайта';
+                if (tab === 'members') loadMembers(true); else loadSettings();
+                if (window.innerWidth < 768) closeSidebar();
+                return;
+            }
             
             document.getElementById('pageTitle').innerText = tab === 'commands' ? 'Набор в команды' : 'Набор волонтеров';
             
@@ -631,6 +681,139 @@
                     btnTable.classList.remove('hidden');
                     btnList.classList.remove('hidden');
                 }
+            }
+        }
+
+        // ---------- Управление: волонтёры и настройки ----------
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const authJson = () => ({ 'Authorization': `Bearer ${state.token}`, 'Content-Type': 'application/json' });
+        const members = { items: [], offset: 0, total: 0, roles: [], canManageAdmins: false, timer: null };
+
+        function onMemberSearch() {
+            clearTimeout(members.timer);
+            members.timer = setTimeout(() => loadMembers(true), 350);
+        }
+
+        async function loadMembers(reset) {
+            if (reset) { members.items = []; members.offset = 0; }
+            const params = new URLSearchParams({
+                q: document.getElementById('memberSearch').value.trim(),
+                status: document.getElementById('memberStatus').value,
+                role: document.getElementById('memberRole').value,
+                offset: members.offset, limit: 50
+            });
+            try {
+                const res = await fetch(`/api/president/volunteers/?${params}`, { headers: authJson() });
+                if (res.status === 401) { logout(); return; }
+                if (res.status === 403) { showToast('Нет прав: раздел для президента и администраторов', 'error'); return; }
+                const data = await res.json();
+                members.items = members.items.concat(data.results);
+                members.offset += data.results.length;
+                members.total = data.count;
+                members.canManageAdmins = data.can_manage_admins;
+                if (!members.roles.length) {
+                    members.roles = data.roles;
+                    const sel = document.getElementById('memberRole');
+                    data.roles.forEach(r => sel.insertAdjacentHTML('beforeend', `<option value="${esc(r.value)}">${esc(r.label)}</option>`));
+                }
+                renderMembers();
+            } catch (e) {
+                showToast('Не удалось загрузить волонтёров', 'error');
+            }
+        }
+
+        function renderMembers() {
+            document.getElementById('membersCount').innerText = `Найдено: ${members.total}`;
+            document.getElementById('membersMore').classList.toggle('hidden', members.items.length >= members.total);
+            const list = document.getElementById('membersList');
+            if (!members.items.length) {
+                list.innerHTML = '<div class="col-span-full text-center py-16 text-gray-500 text-sm">Никого не нашли</div>';
+                return;
+            }
+            list.innerHTML = members.items.map(v => {
+                const locked = (v.is_superuser || v.role === 'admin') && !members.canManageAdmins;
+                const roleOptions = members.roles
+                    .filter(r => r.value !== 'admin' || members.canManageAdmins || v.role === 'admin')
+                    .map(r => `<option value="${esc(r.value)}" ${r.value === v.role ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
+                const contacts = [v.phone_number, v.email].filter(Boolean).map(esc).join(' · ');
+                const dirs = v.directions.length ? esc(v.directions.join(', ')) : 'без направления';
+                return `
+                <div class="app-card p-4 flex flex-col gap-3 ${v.is_active ? '' : 'opacity-60'}" style="cursor: default">
+                    <div class="flex justify-between items-start gap-3">
+                        <div class="min-w-0">
+                            <div class="font-black text-white truncate">${esc(v.name || v.login)}</div>
+                            <div class="text-[11px] text-gray-400 truncate">@${esc(v.login)}${contacts ? ' · ' + contacts : ''}</div>
+                            <div class="text-[11px] text-gray-500 truncate">${dirs} · ★ ${esc(v.point)}</div>
+                        </div>
+                        <span class="shrink-0 text-[10px] font-black uppercase px-2 py-1 rounded-lg ${v.is_active ? 'bg-green-500/15 text-green-400' : 'bg-red-500/15 text-red-400'}">${v.is_active ? 'Активен' : 'Отключён'}</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <select ${locked ? 'disabled' : ''} onchange="updateMember(${v.id}, {role: this.value})" class="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-primary disabled:opacity-50">${roleOptions}</select>
+                        <button ${locked ? 'disabled' : ''} onclick="toggleMember(${v.id}, ${!v.is_active})" class="px-4 py-2 rounded-xl text-xs font-black uppercase transition disabled:opacity-40 ${v.is_active ? 'bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white' : 'bg-green-500/10 text-green-400 hover:bg-green-500 hover:text-white'}">
+                            ${v.is_active ? '<i class="fas fa-ban mr-1"></i> Отключить' : '<i class="fas fa-check mr-1"></i> Включить'}
+                        </button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function toggleMember(id, makeActive) {
+            const v = members.items.find(x => x.id === id);
+            if (!makeActive && !confirm(`Отключить ${v.name || v.login}? Человек не сможет войти, но данные сохранятся.`)) return;
+            updateMember(id, { is_active: makeActive });
+        }
+
+        async function updateMember(id, patch) {
+            try {
+                const res = await fetch(`/api/president/volunteers/${id}/`, {
+                    method: 'PATCH', headers: authJson(), body: JSON.stringify(patch)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) { showToast(esc(data.error || 'Не удалось сохранить'), 'error'); renderMembers(); return; }
+                const idx = members.items.findIndex(x => x.id === id);
+                members.items[idx] = data;
+                renderMembers();
+                showToast('Сохранено');
+            } catch (e) {
+                showToast('Нет связи с сервером', 'error');
+            }
+        }
+
+        async function loadSettings() {
+            try {
+                const res = await fetch('/api/president/settings/', { headers: authJson() });
+                if (res.status === 401) { logout(); return; }
+                if (res.status === 403) { showToast('Нет прав: раздел для президента и администраторов', 'error'); return; }
+                renderSettings((await res.json()).settings);
+            } catch (e) {
+                showToast('Не удалось загрузить настройки', 'error');
+            }
+        }
+
+        function renderSettings(items) {
+            document.getElementById('settingsList').innerHTML = items.map(s => `
+                <label class="flex items-center justify-between gap-4 p-4 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer hover:border-primary/50 transition">
+                    <div>
+                        <div class="font-bold text-white text-sm">${esc(s.label)}</div>
+                        <div class="text-[11px] font-black uppercase tracking-widest ${s.value ? 'text-green-400' : 'text-red-400'}">${s.value ? 'Открыто' : 'Закрыто'}</div>
+                    </div>
+                    <input type="checkbox" class="sr-only peer" ${s.value ? 'checked' : ''} onchange="saveSetting('${esc(s.key)}', this.checked)">
+                    <div class="relative w-12 h-7 rounded-full bg-white/10 peer-checked:bg-primary transition after:content-[''] after:absolute after:top-1 after:left-1 after:w-5 after:h-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5"></div>
+                </label>`).join('');
+        }
+
+        async function saveSetting(key, value) {
+            try {
+                const res = await fetch('/api/president/settings/', {
+                    method: 'PATCH', headers: authJson(), body: JSON.stringify({ [key]: value })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) { showToast(esc(data.error || 'Не удалось сохранить'), 'error'); loadSettings(); return; }
+                renderSettings(data.settings);
+                showToast(value ? 'Включено' : 'Выключено');
+            } catch (e) {
+                showToast('Нет связи с сервером', 'error');
+                loadSettings();
             }
         }
 

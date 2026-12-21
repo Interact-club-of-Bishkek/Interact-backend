@@ -122,9 +122,15 @@ class VolunteerViewSetTests(TestCase):
         self.victim.refresh_from_db()
         self.assertEqual(self.victim.role, "volunteer")
 
-    def test_admin_can_delete(self):
+    def test_admin_delete_only_deactivates(self):
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.client.delete(f"/api/volunteers/{self.victim.id}/").status_code, 204)
+        self.victim.refresh_from_db()
+        self.assertFalse(self.victim.is_active)
+
+    def test_admin_cannot_deactivate_self(self):
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.delete(f"/api/volunteers/{self.admin.id}/").status_code, 403)
 
 
 class DirectionPermissionsTests(TestCase):

@@ -78,9 +78,8 @@ INSTALLED_APPS = [
     'teatre',
     'logs',
     'commands',
-    'custom_admin'
-
-
+    'custom_admin',
+    'password_reset',
 ]
 
 SITE_ID = 1
@@ -205,6 +204,7 @@ REST_FRAMEWORK = {
     # Лимиты для публичных эндпоинтов, которые дорого обходятся серверу
     'DEFAULT_THROTTLE_RATES': {
         'ai_chat': os.getenv('AI_CHAT_RATE', '30/hour'),
+        'password_reset': os.getenv('PASSWORD_RESET_RATE', '10/hour'),
     },
 }
 
@@ -320,3 +320,18 @@ LOGGING = {
         'django.security.DisallowedHost': {'handlers': [], 'propagate': False},
     },
 }
+
+
+# Почта: письма с кодом сброса пароля. Пока EMAIL_HOST пуст, сброс по почте выключен.
+EMAIL_HOST = os.getenv('EMAIL_HOST', '')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '465'))
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', 'True' if EMAIL_PORT == 465 else 'False') == 'True'
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True' if EMAIL_PORT == 587 else 'False') == 'True'
+EMAIL_TIMEOUT = 15
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'noreply@interact-club.kg')
+EMAIL_BACKEND = (
+    'django.core.mail.backends.smtp.EmailBackend' if EMAIL_HOST
+    else 'django.core.mail.backends.console.EmailBackend'
+)

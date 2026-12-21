@@ -83,6 +83,22 @@ class VolunteerAdmin(admin.ModelAdmin):
     list_display_links = ('get_avatar', 'name_display')
     list_filter = ('role', 'is_active', 'direction')
     search_fields = ('name', 'login', 'phone_number', 'email')
+    actions = ['deactivate_selected', 'activate_selected']
+
+    # Волонтёров не удаляем: вместе с ними пропали бы отчёты, баллы и история.
+    # Вместо удаления — «Отключить» (is_active=False). Удалять насовсем может только суперпользователь.
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    @admin.action(description="🚫 Отключить (сделать неактивными)")
+    def deactivate_selected(self, request, queryset):
+        count = queryset.exclude(pk=request.user.pk).update(is_active=False)
+        self.message_user(request, f"Отключено волонтёров: {count}. Данные и баллы сохранены.")
+
+    @admin.action(description="✅ Включить (сделать активными)")
+    def activate_selected(self, request, queryset):
+        count = queryset.update(is_active=True)
+        self.message_user(request, f"Включено волонтёров: {count}.")
     filter_horizontal = ('direction', 'groups', 'user_permissions')
     inlines = [YellowCardInline, ActivitySubmissionInline]
     

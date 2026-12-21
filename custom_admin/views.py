@@ -34,7 +34,7 @@ class AdminDashboardView(UserPassesTestMixin, TemplateView):
         context['projects'] = Project.objects.all().order_by('-time_start')
         
         # 2. Волонтеры
-        context['volunteers'] = Volunteer.objects.prefetch_related('direction').annotate(
+        context['volunteers'] = Volunteer.objects.filter(is_active=True).prefetch_related('direction').annotate(
             yc_count=Count('yellow_cards', distinct=True)
         ).order_by('-point')
         

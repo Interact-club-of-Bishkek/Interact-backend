@@ -1,0 +1,87 @@
+from django.core import mail
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+
+from password_reset.models import PasswordResetCode
+from users.models import Volunteer
+
+
+def code_from_mail():
+    return mail.outbox[-1].subject.rsplit(" ", 1)[-1]
+
+
+@override_settings(EMAIL_HOST="smtp.test")
+class PasswordResetTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.user = Volunteer.objects.create_user(login="aidana", password="old-pass-123")
+        Volunteer.objects.filter(pk=self.user.pk).update(email="aidana@example.com", visible_password="old-pass-123")
+
+    def request_code(self, identifier="aidana@example.com"):
+        return self.client.post("/api/password-reset/request/", {"identifier": identifier}, format="json")
+
+    def confirm(self, code, password="Nov1y-Parol!", identifier="aidana@example.com"):
+        return self.client.post("/api/password-reset/confirm/",
+                                {"identifier": identifier, "code": code, "new_password": password}, format="json")
+
+    def test_full_flow_by_email(self):
+        self.assertEqual(self.request_code().status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["aidana@example.com"])
+        code = code_from_mail()
+        self.assertEqual(len(code), 6)
+        resp = self.confirm(code)
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Nov1y-Parol!"))
+        self.assertEqual(self.user.visible_password, "")
+        # код одноразовый
+        self.assertEqual(self.confirm(code, password="Drugoy-Parol-2").status_code, 400)
+
+    def test_by_login(self):
+        self.request_code("AIDANA")
+        self.assertEqual(self.confirm(code_from_mail(), identifier="aidana").status_code, 200)
+
+    def test_unknown_account_same_answer_no_mail(self):
+        resp = self.request_code("nobody@example.com")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_wrong_code_attempts_limited(self):
+        self.request_code()
+        code = code_from_mail()
+        wrong = "000000" if code != "000000" else "111111"
+        for _ in range(5):
+            self.assertEqual(self.confirm(wrong).status_code, 400)
+        # после 5 ошибок даже верный код не подходит
+        self.assertEqual(self.confirm(code).status_code, 400)
+
+    def test_weak_password_rejected(self):
+        self.request_code()
+        self.assertEqual(self.confirm(code_from_mail(), password="123").status_code, 400)
+
+    def test_inactive_user_gets_no_mail(self):
+        Volunteer.objects.filter(pk=self.user.pk).update(is_active=False)
+        self.request_code()
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_new_code_invalidates_old_and_hourly_limit(self):
+        self.request_code()
+        first = code_from_mail()
+        self.request_code()
+        second = code_from_mail()
+        self.request_code()
+        self.request_code()  # 4-й за час — письма не будет
+        self.assertEqual(len(mail.outbox), 3)
+        if first != second:
+            self.assertEqual(self.confirm(first).status_code, 400)
+        self.assertEqual(PasswordResetCode.objects.filter(volunteer=self.user).count(), 3)
+
+
+class PasswordResetDisabledTests(TestCase):
+    @override_settings(EMAIL_HOST="")
+    def test_returns_503_without_smtp(self):
+        resp = APIClient().post("/api/password-reset/request/", {"identifier": "x"}, format="json")
+        self.assertEqual(resp.status_code, 503)

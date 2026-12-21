@@ -58,6 +58,7 @@ urlpatterns = [
     path('', include('logs.urls')),       # Logs
     path('', include('commands.urls')),   # Commands
     path('', include('custom_admin.urls')),   # admin
+    path('', include('password_reset.urls')),  # Сброс пароля по почте
 
     # ------------------ Swagger ------------------
     re_path(r'^swagger(?P<format>\.json|\.yaml)$', schema_view.without_ui(cache_timeout=0), name='schema-json'),
