@@ -1,0 +1,91 @@
+<h2>Где живёт сайт</h2>
+<table>
+  <tr><th></th><th></th></tr>
+  <tr><td>Сервер</td><td><code>147.45.107.186</code>, Ubuntu 24.04, 2 ядра, 4 ГБ памяти, диск 50 ГБ</td></tr>
+  <tr><td>Вход</td><td><code>ssh root@147.45.107.186</code></td></tr>
+  <tr><td>Папка проекта</td><td><code>/root/Interact-backend</code></td></tr>
+  <tr><td>Настройки и секреты</td><td><code>/root/Interact-backend/.env</code></td></tr>
+  <tr><td>Бэкапы</td><td><code>/root/backups</code></td></tr>
+  <tr><td>Домен</td><td><code>interact-club.kg</code> через Cloudflare (HTTPS включается там)</td></tr>
+  <tr><td>Код</td><td><a href="https://github.com/Interact-club-of-Bishkek/Interact-backend" target="_blank">GitHub</a>, ветка <code>main</code></td></tr>
+</table>
+<div class="callout callout-info">
+  <p class="mb-0">Вход по SSH возможен по паролю root (у хостинга) или по SSH-ключу. Ключ добавляется командой <code>ssh-copy-id root@147.45.107.186</code> с компьютера администратора. Если доступ потерян, у хостинга в панели есть веб-консоль.</p>
+</div>
+
+<h2>Из чего состоит</h2>
+<p>Всё работает в Docker-контейнерах, описанных в <code>docker-compose.yml</code>:</p>
+<table>
+  <tr><th>Контейнер</th><th>Что внутри</th></tr>
+  <tr><td><code>interact_backend</code></td><td>Django + Gunicorn (3 процесса). При запуске сам применяет миграции и собирает статику</td></tr>
+  <tr><td><code>interact_postgres_db</code></td><td>PostgreSQL 14. Данные в томе <code>postgres_data</code></td></tr>
+  <tr><td><code>interact_nginx</code></td><td>Принимает запросы на портах 80 и 443, отдаёт <code>/static/</code> и <code>/media/</code></td></tr>
+  <tr><td><code>interact_monitor</code></td><td>Мониторинг в Telegram</td></tr>
+</table>
+<p>Загруженные картинки и файлы лежат в томе <code>media_volume</code>, а не в папке проекта.</p>
+
+<h2>Обновить сайт после изменений в коде</h2>
+<p>Когда разработчик влил изменения в ветку <code>main</code> на GitHub:</p>
+<pre><code>cd /root/Interact-backend
+git pull origin main
+docker compose build backend
+docker compose up -d --no-deps backend</code></pre>
+<ul>
+  <li>Пока идёт <code>build</code>, сайт работает на старой версии.</li>
+  <li>Последняя команда заменяет контейнер на новый, сайт недоступен 5–10 секунд.</li>
+  <li>Миграции базы применяются сами при запуске.</li>
+  <li>Останавливать всё через <code>docker compose down</code> не нужно.</li>
+</ul>
+<p>Если менялись <code>docker-compose.yml</code>, конфиг nginx или мониторинг, вместо последней команды выполните <code>docker compose up -d --build</code>.</p>
+<p>После обновления проверьте сайт и логи (ниже). Мониторинг пришлёт в Telegram сообщение о перезапуске контейнера.</p>
+
+<h3>Откатить неудачное обновление</h3>
+<pre><code>cd /root/Interact-backend
+git log --oneline -5          # найти предыдущий коммит
+git checkout &lt;номер коммита&gt;
+docker compose build backend
+docker compose up -d --no-deps backend</code></pre>
+<p>Если обновление меняло базу (миграции), откат кода может не помочь. Тогда нужен откат базы из бэкапа, лучше вместе с разработчиком.</p>
+
+<h2>Полезные команды</h2>
+<table>
+  <tr><th>Задача</th><th>Команда (в папке проекта)</th></tr>
+  <tr><td>Что запущено</td><td><code>docker compose ps</code></td></tr>
+  <tr><td>Лог сайта</td><td><code>docker compose logs --tail 100 backend</code></td></tr>
+  <tr><td>Лог в реальном времени</td><td><code>docker compose logs -f backend</code> (выход — Ctrl+C)</td></tr>
+  <tr><td>Перезапустить сайт</td><td><code>docker compose restart backend</code></td></tr>
+  <tr><td>Перезапустить nginx</td><td><code>docker compose restart nginx</code></td></tr>
+  <tr><td>Команда Django</td><td><code>docker compose exec backend python manage.py &lt;команда&gt;</code></td></tr>
+  <tr><td>Пересчитать баллы</td><td><code>docker compose exec backend python manage.py recalc_points</code></td></tr>
+  <tr><td>Консоль базы</td><td><code>docker compose exec db sh -c 'psql -U $POSTGRES_USER $POSTGRES_DB'</code></td></tr>
+  <tr><td>Место на диске</td><td><code>df -h /</code></td></tr>
+  <tr><td>Память</td><td><code>free -h</code></td></tr>
+</table>
+
+<h2 id="disk">Место на диске</h2>
+<p>Что обычно занимает место и как чистить:</p>
+<table>
+  <tr><th>Что</th><th>Сколько</th><th>Как освободить</th></tr>
+  <tr><td>Старые Docker-образы после обновлений</td><td>1–2 ГБ на каждое обновление</td><td><code>docker image prune -f</code> и <code>docker builder prune -f</code></td></tr>
+  <tr><td>Загрузки пользователей (media)</td><td>около 4 ГБ</td><td>Не удалять. Это фото волонтёров, проектов, файлы заявок</td></tr>
+  <tr><td>Системные логи</td><td>до 300 МБ</td><td>Ограничены автоматически</td></tr>
+  <tr><td>Логи контейнеров</td><td>до 60 МБ на контейнер</td><td>Ограничены в <code>/etc/docker/daemon.json</code></td></tr>
+  <tr><td>Бэкапы</td><td>около 2 МБ в день</td><td>Старше 14 дней удаляются сами</td></tr>
+</table>
+
+<h2>Настройки сервера</h2>
+<table>
+  <tr><th>Что</th><th>Где</th></tr>
+  <tr><td>Файрвол: открыты только 22, 80, 443 и 10050 (мониторинг хостинга)</td><td><code>ufw status</code></td></tr>
+  <tr><td>Swap 2 ГБ, на случай нехватки памяти</td><td><code>/swapfile</code>, <code>/etc/fstab</code></td></tr>
+  <tr><td>Лимит системных логов 300 МБ</td><td><code>/etc/systemd/journald.conf.d/size.conf</code></td></tr>
+  <tr><td>Лимит логов контейнеров 3 × 20 МБ</td><td><code>/etc/docker/daemon.json</code></td></tr>
+  <tr><td>Ежедневный бэкап базы в 03:00</td><td><code>crontab -l</code></td></tr>
+</table>
+<p>На сервере установлен старый PostgreSQL 16 со старой копией базы. Сайт им не пользуется, он выключен. Удалять его можно, только убедившись, что данные из него не нужны.</p>
+
+<h2>Обновления системы</h2>
+<p>Раз в месяц ставьте обновления безопасности, лучше ночью: перезагрузка займёт 1–2 минуты.</p>
+<pre><code>apt update &amp;&amp; apt upgrade -y
+reboot</code></pre>
+<p>После перезагрузки все контейнеры запустятся сами (у них <code>restart: always</code>). Мониторинг сообщит, когда сайт снова заработает.</p>

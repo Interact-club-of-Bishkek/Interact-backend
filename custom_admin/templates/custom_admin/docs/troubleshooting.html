@@ -1,0 +1,49 @@
+<p>Начинайте всегда с одного и того же: <code>/status</code> в боте мониторинга или на сервере:</p>
+<pre><code>cd /root/Interact-backend
+docker compose ps
+docker compose logs --tail 80 backend</code></pre>
+
+<h2>Сайт не открывается</h2>
+<table>
+  <tr><th>Признак</th><th>Что делать</th></tr>
+  <tr><td>Контейнер <code>backend</code> не в статусе Up</td><td><code>docker compose up -d backend</code>, затем смотреть лог. Частая причина — ошибка в коде после обновления: откатите (см. <a href="{% url 'admin_docs_page' 'server' %}">«Сервер»</a>)</td></tr>
+  <tr><td>Ошибка 502 Bad Gateway</td><td>nginx работает, а Django нет или ещё запускается. Подождите 30 секунд, затем смотрите лог backend</td></tr>
+  <tr><td>Ошибка 400 Bad Request на новом домене</td><td>Домен не добавлен в <code>DJANGO_ALLOWED_HOSTS</code> в <code>.env</code>. Добавьте и перезапустите backend</td></tr>
+  <tr><td>Ошибки Cloudflare (520–526)</td><td>Сервер недоступен для Cloudflare: проверьте, что сервер включён, nginx запущен и файрвол пускает порты 80 и 443</td></tr>
+  <tr><td>Не работает ничего, даже SSH</td><td>Сервер выключен или завис: перезагрузите через панель хостинга</td></tr>
+</table>
+
+<h2>Ошибка 500 на странице</h2>
+<ol>
+  <li>Мониторинг пришлёт traceback в Telegram. Или найдите его: <code>docker compose logs --tail 200 backend | grep -A 30 Traceback</code></li>
+  <li>Последняя строка traceback — сама ошибка. Перешлите её разработчику вместе с адресом страницы.</li>
+</ol>
+
+<h2>База данных</h2>
+<table>
+  <tr><th>Признак</th><th>Что делать</th></tr>
+  <tr><td>В логе <code>OperationalError: could not connect</code></td><td><code>docker compose ps db</code>. Если не Up: <code>docker compose up -d db</code></td></tr>
+  <tr><td>В логе <code>relation ... does not exist</code></td><td>Не применились миграции: <code>docker compose exec backend python manage.py migrate</code></td></tr>
+  <tr><td>Кончилось место</td><td>База останавливается при полном диске. Освободите место (см. <a href="{% url 'admin_docs_page' 'server' %}#disk">«Место на диске»</a>) и перезапустите контейнеры</td></tr>
+</table>
+<div class="callout callout-danger">
+  <p class="mb-0">Никогда не выполняйте <code>docker compose down -v</code> и <code>docker volume rm</code>: флаг <code>-v</code> удаляет тома, то есть базу и все загруженные файлы.</p>
+</div>
+
+<h2>Проблемы у пользователей</h2>
+<table>
+  <tr><th>Жалоба</th><th>Причина и решение</th></tr>
+  <tr><td>«Не могу войти»</td><td>Проверьте, что пользователь активен. Посмотрите «Пароль (видимый)» в карточке или задайте новый</td></tr>
+  <tr><td>«Не могу отправить отчёт»</td><td>Выключен рубильник «Открыта отправка баллов»</td></tr>
+  <tr><td>«Не могу выбрать направления»</td><td>Выключен рубильник «Открыт выбор направлений»</td></tr>
+  <tr><td>«Баллы не те»</td><td>Проверьте отчёты волонтёра: в сумму идут только принятые. Если всё верно, а сумма нет — <code>recalc_points</code></td></tr>
+  <tr><td>«Куратор не видит отчёты»</td><td>Куратор видит отчёты волонтёров, у которых его направление, и отчёты своих команд. Проверьте направление волонтёра и ответственного у направления</td></tr>
+  <tr><td>«Не грузится фото»</td><td>Слишком большой файл: лимит загрузки 100 МБ. Или кончилось место на диске</td></tr>
+  <tr><td>«ИИ-чат не отвечает»</td><td>Ключ <code>GROQ_API_KEY</code> истёк или кончился лимит Groq. Ещё возможно, что посетитель превысил 30 сообщений в час</td></tr>
+</table>
+
+<h2>Мониторинг завален сообщениями</h2>
+<p>Значит, одна и та же ошибка повторяется много раз: это настоящая проблема, её нужно чинить. Временно можно остановить мониторинг командой <code>docker compose stop monitor</code>. Не забудьте потом запустить его снова: <code>docker compose up -d monitor</code>.</p>
+
+<h2>Кому писать</h2>
+<p>Если проблема в коде, создайте issue на <a href="https://github.com/Interact-club-of-Bishkek/Interact-backend/issues" target="_blank">GitHub</a>. Приложите адрес страницы, время, что делали и traceback из Telegram.</p>

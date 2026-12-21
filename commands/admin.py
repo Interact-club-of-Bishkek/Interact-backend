@@ -169,7 +169,11 @@ class ApplicationAdmin(admin.ModelAdmin):
 
     @admin.action(description="Принять выбранные заявки")
     def mark_accepted(self, request, queryset):
-        queryset.update(status='accepted')
+        # save() по одной заявке: при принятии волонтёр добавляется в участники команды,
+        # а массовый update() этого не делает
+        for application in queryset.select_related('command', 'volunteer'):
+            application.status = 'accepted'
+            application.save()
 
     @admin.action(description="Отклонить выбранные заявки")
     def mark_rejected(self, request, queryset):

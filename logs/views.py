@@ -1,7 +1,9 @@
+from django.contrib.admin.views.decorators import staff_member_required
 from django.shortcuts import render
 from django.contrib.admin.models import LogEntry
 import json
 
+@staff_member_required
 def logs_view(request):
     entries = LogEntry.objects.order_by("-action_time")
 

@@ -114,6 +114,18 @@ JAZZMIN_SETTINGS = {
     "site_logo_classes": "img-circle",
     "order_with_respect_to": ["users", "commands", "directions"],
     "show_ui_builder": False,
+    # Ссылки на документацию для администраторов (/admin/docs/)
+    "topmenu_links": [
+        {"name": "Главная", "url": "admin:index"},
+        {"name": "📘 Документация", "url": "/admin/docs/"},
+        {"name": "Сайт", "url": "/", "new_window": True},
+    ],
+    "usermenu_links": [
+        {"name": "Документация", "url": "/admin/docs/", "icon": "fas fa-book"},
+    ],
+    "custom_links": {
+        "users": [{"name": "Документация", "url": "/admin/docs/", "icon": "fas fa-book"}],
+    },
 }
 
 JAZZMIN_UI_TWEAKS = {
@@ -289,3 +301,22 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# Логи: ошибки Django (500, падения запросов) пишутся в вывод контейнера вместе с traceback.
+# Их читает мониторинг (контейнер monitor) и присылает в Telegram.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'plain': {'format': '%(asctime)s %(levelname)s %(name)s: %(message)s'},
+    },
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler', 'formatter': 'plain'},
+    },
+    'root': {'handlers': ['console'], 'level': 'WARNING'},
+    'loggers': {
+        'django.request': {'handlers': ['console'], 'level': 'ERROR', 'propagate': False},
+        'django.security.DisallowedHost': {'handlers': [], 'propagate': False},
+    },
+}

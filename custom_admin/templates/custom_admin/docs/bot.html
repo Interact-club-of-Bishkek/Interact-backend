@@ -1,0 +1,31 @@
+<h2>Два бота</h2>
+<table>
+  <tr><th>Бот</th><th>Зачем</th><th>Где код</th></tr>
+  <tr><td>Бот клуба</td><td>Игры в группах (мафия, крокодил), анкета волонтёра, создание проектов для сайта</td><td><code>telegram_bot/</code></td></tr>
+  <tr><td>Бот мониторинга</td><td>Пишет администраторам о сбоях сайта и ошибках</td><td><code>monitor/</code>, см. <a href="{% url 'admin_docs_page' 'monitoring' %}">«Мониторинг»</a></td></tr>
+</table>
+
+<h2>Бот клуба: что умеет</h2>
+<table>
+  <tr><th>Команда</th><th>Где</th><th>Что делает</th></tr>
+  <tr><td><code>/start</code></td><td>Личка</td><td>Меню клуба: анкета волонтёра, информация, создание проекта</td></tr>
+  <tr><td><code>/start_mafia</code>, <code>/stop_mafia</code>, <code>/cancel_mafia</code>, <code>/settings_mafia</code></td><td>Группа</td><td>Игра «Мафия»</td></tr>
+  <tr><td><code>/start_crocodile</code>, <code>/choose_level</code>, <code>/stats</code></td><td>Группа</td><td>Игра «Крокодил» и статистика</td></tr>
+  <tr><td><code>/cancel</code> или «Отмена»</td><td>Личка</td><td>Прервать анкету или создание проекта</td></tr>
+</table>
+<p>Создание проекта через бота защищено паролем доступа. Готовый проект бот отправляет на сайт через API с секретным заголовком <code>X-Bot-Token</code>. Значение этого секрета лежит в <code>BOT_API_TOKEN</code> в <code>.env</code> и должно совпадать у сайта и у бота.</p>
+
+<h2>Где запущен бот клуба</h2>
+<div class="callout callout-warning">
+  <p>На декабрь 2026 года бот клуба на сервере <b>не запущен</b>: его блок в <code>docker-compose.yml</code> закомментирован. Кроме того, его <code>telegram_bot/Dockerfile</code> ссылается на образ <code>interact_base</code>, которого нет.</p>
+  <p class="mb-0">Чтобы включить бота, разработчику нужно поправить Dockerfile бота (собрать его от <code>python:3.11-slim</code> с <code>requirements.txt</code>), раскомментировать блок <code>telegram_bot</code> в <code>docker-compose.yml</code> и выполнить <code>docker compose up -d --build telegram_bot</code>.</p>
+</div>
+
+<h2>Переменные бота в <code>.env</code></h2>
+<table>
+  <tr><th>Переменная</th><th>Что это</th></tr>
+  <tr><td><code>BOT_TOKEN</code></td><td>Токен бота клуба из @BotFather</td></tr>
+  <tr><td><code>BOT_API_TOKEN</code></td><td>Общий секрет бота и сайта для создания проектов</td></tr>
+  <tr><td><code>DJANGO_API_BASE_URL</code></td><td>Адрес API для бота внутри сервера: <code>http://backend:8000/api</code></td></tr>
+</table>
+<p>Если токен бота утёк, отзовите его в @BotFather командой <code>/revoke</code>, впишите новый в <code>.env</code> и перезапустите бота.</p>

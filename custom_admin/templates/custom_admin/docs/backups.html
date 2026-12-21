@@ -1,0 +1,46 @@
+<h2>Что сохраняется</h2>
+<table>
+  <tr><th>Что</th><th>Как</th><th>Где</th></tr>
+  <tr><td>База данных</td><td>Каждую ночь в 03:00, хранится 14 дней</td><td><code>/root/backups/daily/interact_ДАТА.dump</code></td></tr>
+  <tr><td>Код</td><td>На GitHub</td><td>Репозиторий Interact-backend</td></tr>
+  <tr><td>Загруженные файлы (media)</td><td><b>Автоматически не копируются</b></td><td>Том Docker <code>interact-backend_media_volume</code></td></tr>
+  <tr><td>Секреты <code>.env</code></td><td>Не копируются</td><td><code>/root/Interact-backend/.env</code></td></tr>
+</table>
+<div class="callout callout-danger">
+  <p class="mb-0">Все бэкапы лежат на том же сервере. Если сервер пропадёт, пропадут и они. Раз в месяц скачивайте свежий бэкап и <code>.env</code> к себе, например: <code>scp root@147.45.107.186:/root/backups/daily/interact_*.dump .</code></p>
+</div>
+
+<h2>Сделать бэкап вручную</h2>
+<p>Перед рискованными действиями (массовое удаление, большое обновление):</p>
+<pre><code>/root/backups/backup_db.sh
+ls -lh /root/backups/daily | tail -3</code></pre>
+<p>Журнал ночных бэкапов: <code>/root/backups/backup.log</code>. Расписание: <code>crontab -l</code>.</p>
+
+<h2>Восстановить базу из бэкапа</h2>
+<div class="callout callout-warning">
+  <p class="mb-0">Восстановление заменит текущие данные данными из бэкапа. Всё, что изменилось после бэкапа, пропадёт. Сначала сделайте свежий бэкап текущего состояния (команда выше).</p>
+</div>
+<pre><code>cd /root/Interact-backend
+# 1. Остановить сайт, чтобы никто не писал в базу
+docker compose stop backend
+
+# 2. Восстановить (подставьте имя файла)
+docker exec -i interact_postgres_db sh -c \
+  'pg_restore -U $POSTGRES_USER -d $POSTGRES_DB --clean --if-exists --no-owner' \
+  &lt; /root/backups/daily/interact_2026-12-21_0300.dump
+
+# 3. Запустить сайт
+docker compose start backend</code></pre>
+<p>После восстановления пересчитайте баллы: <code>docker compose exec backend python manage.py recalc_points</code>.</p>
+
+<h3>Достать одну удалённую запись</h3>
+<p>Если нужно вернуть одного волонтёра или проект, восстанавливать всю базу не надо. Восстановите бэкап во временную базу и скопируйте нужное. Это лучше делать с разработчиком:</p>
+<pre><code>docker exec interact_postgres_db sh -c 'createdb -U $POSTGRES_USER restore_tmp'
+docker exec -i interact_postgres_db sh -c 'pg_restore -U $POSTGRES_USER -d restore_tmp --no-owner' &lt; ФАЙЛ.dump
+# ... найти и перенести данные ...
+docker exec interact_postgres_db sh -c 'dropdb -U $POSTGRES_USER restore_tmp'</code></pre>
+
+<h2>Скопировать загруженные файлы</h2>
+<pre><code>docker run --rm -v interact-backend_media_volume:/media -v /root/backups:/out alpine \
+  tar czf /out/media_$(date +%F).tar.gz -C /media .</code></pre>
+<p>Архив весит около 4 ГБ: скачайте его к себе и удалите с сервера, чтобы не занимать диск.</p>

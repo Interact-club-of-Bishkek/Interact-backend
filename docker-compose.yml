@@ -54,6 +54,26 @@ services:
       - backend
     restart: always
 
+  # Мониторинг: пишет в Telegram, если сайт упал, контейнер перезапустился,
+  # в логах ошибки или кончается диск. Подробнее: /admin/docs/monitoring/
+  monitor:
+    build:
+      context: ./monitor
+    image: interact_monitor:latest
+    container_name: interact_monitor
+    env_file: .env
+    volumes:
+      # Только чтение логов и статуса контейнеров
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Проверка свежести бэкапов и свободного места на диске
+      - /root/backups:/backups:ro
+    depends_on:
+      - backend
+    restart: always
+    mem_limit: 128m
+    networks:
+      - backend_network
+
   # telegram_bot:
   #   build:
   #     context: .

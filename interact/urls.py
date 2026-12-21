@@ -41,6 +41,8 @@ sitemaps = {
 # ------------------ Main URL Patterns ------------------
 # ------------------ Main URL Patterns ------------------
 urlpatterns = [
+    # Документация для администраторов (до admin/, иначе адрес перехватит админка)
+    path('admin/docs/', include('custom_admin.docs_urls')),
     path('admin/', admin.site.urls),
     
     # 🔥 ПЕРЕНОСИМ SITEMAP СЮДА, НА САМЫЙ ВЕРХ!
