@@ -82,6 +82,7 @@ class PasswordResetTests(TestCase):
 
 class PasswordResetDisabledTests(TestCase):
     @override_settings(EMAIL_HOST="")
-    def test_returns_503_without_smtp(self):
+    def test_disabled_without_smtp(self):
         resp = APIClient().post("/api/password-reset/request/", {"identifier": "x"}, format="json")
-        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("не настроен", resp.data["error"])

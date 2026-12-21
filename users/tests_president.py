@@ -46,7 +46,7 @@ class PresidentVolunteerTests(TestCase):
         self.client.force_authenticate(self.president)
 
     def test_list_and_search(self):
-        resp = self.client.get("/api/president/volunteers/?q=айбек")
+        resp = self.client.get("/api/president/volunteers/?q=Айбек")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual([r["login"] for r in resp.data["results"]], ["vol"])
         self.assertNotIn("visible_password", resp.data["results"][0])

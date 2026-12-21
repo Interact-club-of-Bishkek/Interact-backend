@@ -33,8 +33,9 @@ class PasswordResetRequestView(APIView):
 
     def post(self, request):
         if not services.email_configured():
+            # 400, а не 503: это не сбой сервера, и мониторинг не должен присылать ошибку
             return Response({"error": "Сброс пароля по почте пока не настроен. Обратитесь к куратору."},
-                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+                            status=status.HTTP_400_BAD_REQUEST)
         identifier = request.data.get("identifier", "")
         for volunteer in services.find_accounts(identifier):
             try:
