@@ -42,8 +42,6 @@ SESSION_COOKIE_SECURE = True
 
 ALLOWED_HOSTS = [h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "*").split(",")]
 
-FINIK_ENV = os.getenv("FINIK_ENV", "beta") 
-
 
 # Application definition
 
@@ -71,7 +69,6 @@ INSTALLED_APPS = [
     'directions',
     'projects',
     'teatre',
-    'finik',
     'logs',
     'commands',
     'custom_admin'
@@ -81,24 +78,6 @@ INSTALLED_APPS = [
 
 SITE_ID = 1
 
-with open(BASE_DIR / "keys/finik_private.pem", "r") as f:
-    FINIK_PRIVATE_PEM = f.read()
-
-with open(BASE_DIR / "keys/finik_public.pem", "r") as f:
-    FINIK_PUBLIC_PEM = f.read()
-
-if FINIK_ENV == "prod":
-    FINIK_BASE_URL = "https://api.acquiring.averspay.kg"
-    FINIK_HOST = "api.acquiring.averspay.kg"
-else:
-    FINIK_BASE_URL = "https://beta.api.acquiring.averspay.kg"
-    FINIK_HOST = "beta.api.acquiring.averspay.kg"
-
-FINIK_API_KEY = os.getenv("FINIK_API_KEY")
-FINIK_ACCOUNT_ID = os.getenv("FINIK_ACCOUNT_ID")
-FINIK_QR_NAME = os.getenv("FINIK_QR_NAME")
-FINIK_REDIRECT_URL = os.getenv("FINIK_REDIRECT_URL")
-FINIK_WEBHOOK_URL = os.getenv("FINIK_WEBHOOK_URL")
 
 
 # settings.py

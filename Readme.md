@@ -64,16 +64,6 @@ SECRET_KEY=your_django_secret
 BOT_TOKEN=your_telegram_bot_token
 
 # ----------------------------------------------------
-# --- НАСТРОЙКИ FINIK API ---
-# ----------------------------------------------------
-FINIK_ENV=beta
-FINIK_API_KEY=
-FINIK_ACCOUNT_ID=
-FINIK_QR_NAME=
-FINIK_REDIRECT_URL=backend
-FINIK_WEBHOOK_URL=backend
-
-# ----------------------------------------------------
 # --- НАСТРОЙКИ POSTGRESQL (Для сервиса 'db') ---
 # ----------------------------------------------------
 POSTGRES_USER=interact_user

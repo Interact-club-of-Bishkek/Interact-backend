@@ -75,5 +75,3 @@ PyYAML==6.0.2
 opencv-python-headless>=4.10.0.84
 pyzbar==0.1.9
 qrcode==8.0
-# --- УСТАНОВКА ИЗ GIT ---
-python-authorizer @ git+https://github.com/mancho-devs/python-authorizer.git@31c34e05cc476b2237b60a35f7be52b4479c1139
