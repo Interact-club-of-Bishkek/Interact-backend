@@ -2,7 +2,9 @@
 from rest_framework import viewsets
 from django.db.models import Prefetch
 
-from rest_framework.permissions import IsAuthenticatedOrReadOnly, AllowAny
+from rest_framework.permissions import AllowAny
+
+from interact.permissions import IsManagementOrReadOnly
 from .models import VolunteerDirection, ProjectDirection
 from projects.models import Project
 from .serializers import VolunteerDirectionSerializer, ProjectDirectionSerializer
@@ -10,7 +12,7 @@ from .serializers import VolunteerDirectionSerializer, ProjectDirectionSerialize
 class VolunteerDirectionViewSet(viewsets.ModelViewSet):
     queryset = VolunteerDirection.objects.prefetch_related('volunteers').all()
     serializer_class = VolunteerDirectionSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsManagementOrReadOnly]
 
 
 class ProjectDirectionViewSet(viewsets.ReadOnlyModelViewSet):

@@ -54,7 +54,6 @@ class Project(LoggableModel):
         verbose_name_plural = 'Проекты'
 
     def get_absolute_url(self):
-        from django.urls import reverse
         return reverse('project-detail', kwargs={'slug': self.slug})
         
     def save(self, *args, **kwargs):

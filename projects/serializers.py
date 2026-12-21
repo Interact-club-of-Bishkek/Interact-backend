@@ -1,7 +1,6 @@
 from rest_framework import serializers
 from .models import FAQ, Partner, Project, TeamMember, YearResult, HeroSlide
 from directions.models import ProjectDirection
-from django.utils import timezone
 
 class ProjectSerializer(serializers.ModelSerializer):
     # Указываем направление только для чтения (для отображения на фронте/в боте)
@@ -63,8 +62,6 @@ class DirectionSerializer(serializers.ModelSerializer):
         ref_name = 'ProjectsDirectionSerializer'
 
     def get_projects(self, obj):
-        now = timezone.now()
-        # ИСПРАВЛЕНО: order_only -> order_by
         active_projects = obj.projects.filter(is_archived=False).order_by('time_start')
         return ProjectSerializer(active_projects, many=True).data
 

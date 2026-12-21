@@ -1,9 +1,7 @@
-import os
 import uuid
 from django.db import models
 from django.utils.text import slugify
 from directions.models import VolunteerDirection
-from users.models import Volunteer
 
 
 class Command(models.Model):

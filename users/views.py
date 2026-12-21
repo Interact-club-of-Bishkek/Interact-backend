@@ -1,11 +1,12 @@
-from datetime import datetime, timedelta, timezone
+import logging
+from functools import lru_cache
+from datetime import datetime, timedelta
 from django.utils import timezone
 import io
 import os
 import random
 from decimal import Decimal, InvalidOperation
 from django.db import models
-from django.http import JsonResponse
 import json
 
 from rest_framework import generics, status
@@ -17,16 +18,16 @@ from django.views.generic import TemplateView
 from django.db.models import Sum, Value, Q, DecimalField, Count, F, Prefetch
 from django.db.models.functions import Coalesce
 
-import openpyxl
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
 
-from rest_framework import viewsets, generics, status, permissions
+from rest_framework import viewsets, permissions
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
-from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.decorators import action, api_view, permission_classes, throttle_classes
+from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.exceptions import PermissionDenied
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -44,28 +45,26 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
-# --- Твои модели ---
+from interact.permissions import is_management, is_submission_reviewer
+
 from projects.models import Project, TeamMember
 from directions.models import VolunteerDirection
 from commands.models import Command
 from .models import (
-    AppSettings, Attendance, Recruitment, RecruitmentApplication, RecruitmentAttachment, RecruitmentQuestion, Volunteer, BotAccessConfig, 
-    ActivityTask, ActivitySubmission, YellowCard, ChatSession, ChatMessage, 
+    AppSettings, Attendance, Recruitment, RecruitmentApplication, RecruitmentAttachment, RecruitmentQuestion, Volunteer, ActivityTask, ActivitySubmission, YellowCard, ChatSession, ChatMessage, 
     MiniTeam, MiniTeamMembership, SponsorTask
 )
 
 from .serializers import (
-    BulkAttendanceSerializer, VolunteerSerializer, VolunteerLoginSerializer, VolunteerRegisterSerializer,
+    VolunteerSerializer, VolunteerLoginSerializer, VolunteerRegisterSerializer,
     RecruitmentSerializer, RecruitmentApplicationSerializer, ActivityTaskSerializer, 
     ActivitySubmissionSerializer, VolunteerDirectionSerializer, CommandSerializer,
     VolunteerListSerializer, MiniTeamSerializer, SponsorTaskSerializer
 )
 
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
-from reportlab.lib.pagesizes import A4
-from reportlab.lib import colors
-from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.pdfbase import pdfmetrics
+
+logger = logging.getLogger(__name__)
+
 
 # ---------------- АВТОРИЗАЦИЯ И ПРОФИЛЬ ----------------
 class VolunteerLoginView(APIView):
@@ -194,7 +193,7 @@ class VolunteerActivityViewSet(viewsets.ModelViewSet):
             return ActivitySubmission.objects.none()
 
         user = self.request.user
-        if user.role in ['admin', 'bailiff_activity', 'president', 'curator']:
+        if is_submission_reviewer(user):
             return ActivitySubmission.objects.all().select_related('task').order_by('-created_at')
         return ActivitySubmission.objects.filter(volunteer=user).select_related('task').order_by('-created_at')
     
@@ -208,50 +207,41 @@ class VolunteerActivityViewSet(viewsets.ModelViewSet):
         return super().create(request, *args, **kwargs)
 
     def update(self, request, *args, **kwargs):
-        return self.partial_update(request, *args, **kwargs)
-
-    def partial_update(self, request, *args, **kwargs):
+        # PUT и PATCH работают одинаково: обновляем только переданные поля.
+        # Раньше update и partial_update вызывали друг друга по кругу (RecursionError).
         instance = self.get_object()
-        user = request.user
-        is_staff = user.role in ['admin', 'bailiff_activity', 'president', 'curator']
-        
-        if not is_staff and instance.status != 'pending':
+        if not is_submission_reviewer(request.user) and instance.status != 'pending':
             return Response(
-                {"error": "Вы не можете изменить уже обработанную заявку."}, 
+                {"error": "Вы не можете изменить уже обработанную заявку."},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        
-        if 'points_awarded' in request.data:
-            if not is_staff:
-                return Response(
-                    {"error": "Вам запрещено изменять баллы!"}, 
-                    status=status.HTTP_403_FORBIDDEN
-                )
-            instance.points_awarded = request.data['points_awarded']
-            instance.save()
-            
-        return super().partial_update(request, *args, **kwargs)
+
+        kwargs['partial'] = True
+        return super().update(request, *args, **kwargs)
+
+    def perform_update(self, serializer):
+        if is_submission_reviewer(self.request.user):
+            serializer.save()
+        else:
+            # Волонтёр может поправить свой отчёт, но не статус и не баллы
+            instance = serializer.instance
+            serializer.save(status=instance.status, points_awarded=instance.points_awarded)
 
     def perform_create(self, serializer):
-        command_id = self.request.data.get('command')
-        direction_id = self.request.data.get('direction')
-        quantity = self.request.data.get('quantity', 1)
+        extra = {}
+        if not is_submission_reviewer(self.request.user):
+            # Волонтёр не может сам себе одобрить отчёт или вписать баллы
+            extra = {'status': 'pending', 'points_awarded': None}
 
-        instance = serializer.save(
-            volunteer=self.request.user,
-            command_id=command_id,
-            direction_id=direction_id,
-            quantity=quantity
-        )
+        instance = serializer.save(volunteer=self.request.user, **extra)
         if instance.command and not instance.direction:
             instance.direction = instance.command.direction
             instance.save()
             
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
-        user = request.user
-        
-        if user.role not in ['admin', 'bailiff_activity', 'president', 'curator']:
+
+        if not is_submission_reviewer(request.user):
             if instance.status != 'pending':
                 return Response(
                     {"error": "Вы можете отменить только свои заявки, которые находятся в ожидании."}, 
@@ -443,8 +433,8 @@ class RecruitmentApplicationListCreateView(generics.ListCreateAPIView):
                     )
 
             return Response({"status": "success", "id": app.id}, status=status.HTTP_201_CREATED)
-        except Exception as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except json.JSONDecodeError:
+            return Response({"error": "Некорректный формат ответов"}, status=status.HTTP_400_BAD_REQUEST)
 
 class RecruitmentApplicationUpdateStatusView(generics.UpdateAPIView):
     queryset = RecruitmentApplication.objects.all()
@@ -684,25 +674,6 @@ class VolunteerListView(generics.ListAPIView):
             
         return response
 
-class RemoveVolunteerFromCommandView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
-
-    def post(self, request, pk):
-        command = get_object_or_404(Command, pk=pk)
-        
-        if command.leader != request.user and not request.user.is_superuser:
-            return Response({"error": "Нет прав"}, status=status.HTTP_403_FORBIDDEN)
-
-        vol_id = request.data.get('volunteer_id')
-        if not vol_id:
-            return Response({"error": "ID волонтера не передан"}, status=status.HTTP_400_BAD_REQUEST)
-
-        volunteer = get_object_or_404(Volunteer, pk=vol_id)
-        command.volunteers.remove(volunteer)
-        
-        return Response({"status": "success", "message": f"{volunteer.name} удален из команды"})
-
-
 class VolunteerViewSet(viewsets.ModelViewSet):
     serializer_class = VolunteerSerializer
     permission_classes = [IsAuthenticated]
@@ -717,10 +688,25 @@ class VolunteerViewSet(viewsets.ModelViewSet):
         is_leader = Command.objects.filter(leader=user).exists()
         
         if user.is_staff or user.role in ['admin', 'curator'] or is_leader:
-            return Volunteer.objects.all().order_by('-date_joined')
+            return Volunteer.objects.all().order_by('-id')
         
         return Volunteer.objects.filter(id=user.id)
-    
+
+    def _check_can_modify(self, instance):
+        user = self.request.user
+        if instance.pk != user.pk and not is_management(user):
+            raise PermissionDenied("Изменять чужой профиль может только администрация клуба.")
+
+    def perform_update(self, serializer):
+        self._check_can_modify(serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        if not is_management(self.request.user):
+            raise PermissionDenied("Удалять волонтёров может только администрация клуба.")
+        instance.delete()
+
+
 class AttendanceViewSet(viewsets.ViewSet):
     permission_classes = [IsAuthenticated]
 
@@ -1111,65 +1097,6 @@ class EquityViewSet(viewsets.ViewSet):
 class EquityPanelView(TemplateView):
     template_name = "volunteers/equity_panel.html"
 
-# ---------------- PDF ГЕНЕРАЦИЯ ----------------
-class DownloadPDFBase(APIView):
-    permission_classes = [AllowAny]
-
-    def get_pdf_response(self, volunteers, title, filename):
-        buffer = io.BytesIO()
-        doc = SimpleDocTemplate(buffer, pagesize=A4)
-        elements = []
-        
-        font_path = os.path.join(settings.BASE_DIR, 'FreeSans.ttf')
-        font_name = 'FreeSans' if os.path.exists(font_path) else 'Helvetica'
-        if os.path.exists(font_path):
-            pdfmetrics.registerFont(TTFont('FreeSans', font_path))
-
-        elements.append(Paragraph(title, ParagraphStyle('T', fontName=font_name, fontSize=18, alignment=1)))
-        
-        data = [['№', 'ФИО', 'Телефон']]
-        for i, v in enumerate(volunteers):
-            name = v.full_name if v.full_name else "Не указано"
-            phone = v.phone_number if v.phone_number else "-"
-            data.append([str(i+1), name, phone])
-        
-        t = Table(data, colWidths=[30, 300, 150])
-        t.setStyle(TableStyle([
-            ('FONTNAME', (0,0), (-1,-1), font_name),
-            ('GRID', (0,0), (-1,-1), 0.5, colors.black),
-            ('BACKGROUND', (0,0), (-1,0), colors.grey),
-            ('TEXTCOLOR', (0,0), (-1,0), colors.whitesmoke),
-            ('ALIGN', (0,0), (-1,-1), 'LEFT'),
-            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ]))
-        elements.append(t)
-        doc.build(elements)
-        buffer.seek(0)
-        return FileResponse(buffer, as_attachment=True, filename=filename)
-
-class DownloadInterviewScheduleView(DownloadPDFBase):
-    def get(self, request):
-        vols = VolunteerApplication.objects.filter(status='interview').order_by('full_name')
-        return self.get_pdf_response(vols, "Расписание собеседований", "Interviews.pdf")
-
-class DownloadAcceptedNamesView(DownloadPDFBase):
-    def get(self, request):
-        vols = VolunteerApplication.objects.filter(status='accepted').order_by('full_name')
-        return self.get_pdf_response(vols, "Принятые волонтеры", "Accepted.pdf")
-
-# ---------------- HTML VIEWS ----------------
-class VolunteerColumnsView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request):
-        from .models import VolunteerApplication
-        columns = {
-            "submitted": VolunteerApplicationSerializer(VolunteerApplication.objects.filter(status='submitted'), many=True).data,
-            "interview": VolunteerApplicationSerializer(VolunteerApplication.objects.filter(status='interview'), many=True).data,
-            "accepted": VolunteerApplicationSerializer(VolunteerApplication.objects.filter(status='accepted'), many=True).data,
-        }
-        return Response(columns)
-
 # ==========================================
 # ЛОГИКА ПРИСТАВА БАЗ (РАСПРЕДЕЛЕНИЕ)
 # ==========================================
@@ -1240,23 +1167,41 @@ def get_app_settings(request):
         "is_points_submission_open": settings.is_points_submission_open 
     })
 
+AI_CHAT_MAX_MESSAGE_LENGTH = 2000
+
+
+class AIChatThrottle(SimpleRateThrottle):
+    """Лимит запросов к ИИ-чату с одного IP (AI_CHAT_RATE в .env, по умолчанию 30/hour)."""
+    scope = 'ai_chat'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}
+
+
+@lru_cache(maxsize=1)
+def _load_rules_documents():
+    """Читаем rules.pdf один раз на процесс, а не на каждый запрос."""
+    pdf_path = os.path.join(settings.BASE_DIR, 'rules.pdf')
+    return PyPDFLoader(pdf_path).load()
+
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([AIChatThrottle])
 def ai_pdf_chat(request):
-    user_text = request.data.get('message')
+    user_text = (request.data.get('message') or '').strip()
     session_id = request.data.get('session_id')
 
     if not user_text or not session_id:
         return Response({"error": "Пустое сообщение или нет сессии"}, status=400)
+    if len(user_text) > AI_CHAT_MAX_MESSAGE_LENGTH:
+        return Response({"error": "Сообщение слишком длинное"}, status=400)
 
     session, _ = ChatSession.objects.get_or_create(session_id=session_id)
     ChatMessage.objects.create(session=session, sender='user', text=user_text)
 
     try:
-        pdf_path = os.path.join(settings.BASE_DIR, 'rules.pdf')
-        loader = PyPDFLoader(pdf_path)
-        # 🔥 ИСПРАВЛЕНИЕ: изменил переменную, чтобы не было конфликта с импортом LangChain
-        loaded_docs = loader.load()
+        loaded_docs = list(_load_rules_documents())
 
         active_projects = Project.objects.filter(is_archived=False).order_by('-time_start')[:5] 
         projects_info = "=== АКТУАЛЬНЫЕ ПРОЕКТЫ ИЗ БАЗЫ ДАННЫХ: ===\n"
@@ -1323,9 +1268,9 @@ def ai_pdf_chat(request):
         ChatMessage.objects.create(session=session, sender='ai', text=answer)
         return Response({"answer": answer})
 
-    except Exception as e:
-        print(f"🔴 ОШИБКА: {e}")
-        return Response({"error": str(e)}, status=500)
+    except Exception:
+        logger.exception("AI chat failed")
+        return Response({"error": "Не удалось получить ответ. Попробуйте позже."}, status=500)
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
@@ -1778,7 +1723,7 @@ class Stage3SimpleListPDFView(APIView):
         )
 
         elements = []
-        elements.append(Paragraph(f"Список участников 3 этапа", title_style))
+        elements.append(Paragraph("Список участников 3 этапа", title_style))
         
         # Генерируем абзацы с именами
         for name in names:

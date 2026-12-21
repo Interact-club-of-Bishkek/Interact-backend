@@ -1,7 +1,6 @@
 from django.db.models import Q, TextField
 from django.db.models.functions import Cast
 from django.contrib import admin
-from django.db.models import Q, Count
 from django.utils.html import format_html
 from django.urls import reverse
 from .models import (
@@ -499,10 +498,8 @@ class RecruitmentApplicationAdmin(admin.ModelAdmin):
                     </a>
                 </div>
                 '''
-                label_text = "📷 Загруженное фото"
             else:
                 v_formatted = f'<a href="{url}" target="_blank" style="color: #3b82f6; text-decoration: underline; font-weight: bold; font-size: 14px;">Скачать / Открыть файл</a>'
-                label_text = "📎 Прикрепленный файл"
                 
             html += f'''
                 <tr style="border-bottom: 1px solid rgba(128,128,128,0.2);">

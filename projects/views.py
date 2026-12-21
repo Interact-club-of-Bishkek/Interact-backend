@@ -1,9 +1,11 @@
 from django.utils import timezone
 from django.shortcuts import render
 from rest_framework.response import Response
-from rest_framework.generics import ListAPIView, CreateAPIView, RetrieveAPIView
+from rest_framework.generics import ListAPIView, CreateAPIView
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import AllowAny # Важный импорт
+from rest_framework.permissions import AllowAny
+
+from interact.permissions import IsManagementOrBot
 from rest_framework.views import APIView
 from rest_framework import generics
 from .models import FAQ, HeroSlide, Partner, Project, TeamMember, YearResult
@@ -89,7 +91,8 @@ class ProjectCreateAPIView(CreateAPIView):
     queryset = Project.objects.all()
     serializer_class = ProjectSerializer
     parser_classes = [MultiPartParser, FormParser]
-    permission_classes = [AllowAny] 
+    # Раньше создавать проекты мог кто угодно. Теперь только администрация или бот с токеном.
+    permission_classes = [IsManagementOrBot]
 
 class YearResultListView(APIView): 
     permission_classes = [AllowAny]

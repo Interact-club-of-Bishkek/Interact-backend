@@ -1,7 +1,4 @@
-import json
 from django.db import models
-from django.contrib.admin.models import LogEntry, CHANGE
-from django.contrib.contenttypes.models import ContentType
 
 
 class LoggableModel(models.Model):

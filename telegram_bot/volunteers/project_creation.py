@@ -13,9 +13,11 @@ from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 router = Router()
 
 # Конфигурация API
-DJANGO_API_BASE_URL = os.getenv("DJANGO_API_BASE_URL", "http://backend:8000/api/")
+DJANGO_API_BASE_URL = os.getenv("DJANGO_API_BASE_URL", "http://backend:8000/api").rstrip("/")
+# Токен, по которому бэкенд разрешает боту создавать проекты (BOT_API_TOKEN в .env)
+BOT_API_HEADERS = {"X-Bot-Token": os.getenv("BOT_API_TOKEN", "")}
 # Важно: В Django в конце URL должен быть слеш /
-PROJECT_CREATE_ENDPOINT = f"{DJANGO_API_BASE_URL}/projects/create"
+PROJECT_CREATE_ENDPOINT = f"{DJANGO_API_BASE_URL}/projects/create/"
 DIRECTIONS_API_URL = f"{DJANGO_API_BASE_URL}/project-directions/"
 
 class ProjectCreateSteps(StatesGroup):
@@ -205,7 +207,8 @@ async def process_final_send(message: types.Message, state: FSMContext, bot: Bot
 
     try:
         response = await asyncio.to_thread(
-            requests.post, PROJECT_CREATE_ENDPOINT, data=submit_data, files=files, timeout=20
+            requests.post, PROJECT_CREATE_ENDPOINT, data=submit_data, files=files,
+            headers=BOT_API_HEADERS, timeout=20
         )
         
         if response.status_code in [200, 201]:

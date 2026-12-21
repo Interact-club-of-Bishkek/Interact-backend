@@ -1,28 +1,25 @@
 import json
-import os
+import logging
 import re
+from django.http import Http404
 from django.utils import timezone
-from django.shortcuts import render, get_object_or_404, redirect
+from django.shortcuts import render, get_object_or_404
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 
-# 🔥 ИМПОРТИРУЕМ ВСЕ МОДЕЛИ
 from .models import (
     Command, Question, Application, Attachment,
 )
 
-# 🔥 ИМПОРТИРУЕМ ВСЕ СЕРИАЛИЗАТОРЫ
 from .serializers import (
     CommandSerializer, ApplicationSerializer,
 )
 
-try:
-    from users.models import Volunteer
-except ImportError:
-    from django.contrib.auth import get_user_model
-    Volunteer = get_user_model()
+from users.models import Volunteer
+
+logger = logging.getLogger(__name__)
 
 
 # ==========================================
@@ -149,12 +146,11 @@ class ApplicationListCreateView(generics.ListCreateAPIView):
 
             return Response({"status": "success", "id": app.id}, status=status.HTTP_201_CREATED)
 
-        except Exception as e:
-            print("=" * 50)
-            print("ОШИБКА ПРИ СОХРАНЕНИИ ЗАЯВКИ:")
-            traceback.print_exc()
-            print("=" * 50)
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except Http404:
+            raise
+        except Exception:
+            logger.exception("Не удалось сохранить заявку в команду")
+            return Response({"error": "Не удалось сохранить заявку"}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class ApplicationUpdateStatusView(generics.UpdateAPIView):

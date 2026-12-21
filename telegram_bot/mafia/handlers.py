@@ -5,14 +5,13 @@ from aiogram import Router, types, Bot, F
 from aiogram.filters import Command
 from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError 
-from typing import Optional
 
 # !!! ВАЖНОЕ ИСПРАВЛЕНИЕ: Нужен импорт MafiaGame, storage, stats !!!
 from mafia.game import MafiaGame, MAFIA_TEAM, ROLE_NAMES
 from mafia import storage, stats
 
 # !!! ИМПОРТ: Добавляем games_menu_kb для обработки /start в группе !!!
-from mafia.keyboards import join_kb, settings_kb, players_kb, sheriff_choice_kb, games_menu_kb
+from mafia.keyboards import join_kb, settings_kb, players_kb, sheriff_choice_kb
 
 mafia_router = Router()
 

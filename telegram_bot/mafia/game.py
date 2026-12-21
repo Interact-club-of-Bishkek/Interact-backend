@@ -1,5 +1,4 @@
 import random
-from collections import Counter
 
 MAFIA_TEAM = ["mafia", "don"]
 CIVILIAN_TEAM = ["civilian", "doctor", "sheriff"]

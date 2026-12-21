@@ -40,7 +40,13 @@ USE_X_FORWARDED_HOST = True
 CSRF_COOKIE_SECURE = True
 SESSION_COOKIE_SECURE = True
 
-ALLOWED_HOSTS = [h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "*").split(",")]
+DEFAULT_ALLOWED_HOSTS = (
+    "interact-club.kg,www.interact-club.kg,volunteer.interact-club.kg,"
+    "api.interact-club.kg,backend,localhost,127.0.0.1"
+)
+ALLOWED_HOSTS = [
+    h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", DEFAULT_ALLOWED_HOSTS).split(",") if h.strip()
+]
 
 
 # Application definition
@@ -62,7 +68,8 @@ INSTALLED_APPS = [
     'django.contrib.sitemaps',
 
     'rest_framework',
-    'rest_framework_simplejwt', # <-- Убедись, что это добавлено, если вдруг нет
+    'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
 
     'users',
     # 'form',
@@ -142,6 +149,7 @@ JAZZMIN_UI_TWEAKS = {
 }
 
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -149,7 +157,6 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'corsheaders.middleware.CorsMiddleware',
     "logs.middleware.AdminPageLoggingMiddleware",
 ]
 
@@ -181,8 +188,12 @@ REST_FRAMEWORK = {
     
     # Права доступа (КОГО мы пускаем)
     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticated', # <--- ГЛАВНАЯ СТРОКА
+        'rest_framework.permissions.IsAuthenticated',
     ],
+    # Лимиты для публичных эндпоинтов, которые дорого обходятся серверу
+    'DEFAULT_THROTTLE_RATES': {
+        'ai_chat': os.getenv('AI_CHAT_RATE', '30/hour'),
+    },
 }
 
 # 🔥 ИСПРАВЛЕННЫЙ БЛОК НАСТРОЕК ТОКЕНОВ 🔥

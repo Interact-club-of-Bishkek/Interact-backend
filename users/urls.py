@@ -1,10 +1,9 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from users.views import (
-    ActiveRecruitmentView, DeductPointsView, RecruitmentApplicationListCreateView, RecruitmentApplicationUpdateStatusView, RemoveVolunteerFromCommandView, Stage3TablePDFView, VolunteerLoginView, VolunteerRegisterView, VolunteerProfileView,
+    ActiveRecruitmentView, DeductPointsView, RecruitmentApplicationListCreateView, RecruitmentApplicationUpdateStatusView, Stage3TablePDFView, VolunteerLoginView, VolunteerRegisterView, VolunteerProfileView,
     VolunteerActivityViewSet, DiscoveryListView, CuratorSubmissionViewSet,
-    VolunteerViewSet, VolunteerColumnsView,
-    DownloadInterviewScheduleView, DownloadAcceptedNamesView,
+    VolunteerViewSet,
     CuratorPanelView, VolunteerCabinetView, LoginPageView, VolunteerBoardView,
     VolunteerListView,
     AttendanceViewSet,  # API для отметок
@@ -22,12 +21,8 @@ from users.views import (
     # --- НОВОЕ ДЛЯ МИНИ-КОМАНД И СПОНСОРОВ ---
     MiniTeamViewSet,
     SponsorTaskViewSet,
-    RecruitmentApplicationUpdateStatusView, 
     AcceptedVolunteersPDFView,
-    Stage3TablePDFView,
     Stage3SimpleListPDFView,
-    RecruitmentApplicationListCreateView
-    # --- ИМПОРТЫ ДЛЯ КАСТОМНОЙ АДМИН-ПАНЕЛИ ---
 )
 
 router = DefaultRouter()
@@ -61,14 +56,10 @@ urlpatterns = [
     path('api/list/', VolunteerListView.as_view(), name='volunteer-list'),
 
     # Канбан-доска
-    path('api/board-columns/', VolunteerColumnsView.as_view(), name='columns-list'),
-    path('api/columns/', VolunteerColumnsView.as_view(), name='columns'),
 
 \
     
     # --- PDF Генерация ---
-    path('api/download/interviews/', DownloadInterviewScheduleView.as_view(), name='download-interviews'),
-    path('api/download/accepted/', DownloadAcceptedNamesView.as_view(), name='download-accepted'),
     
     # --- НОВЫЕ API ДЛЯ РАСПРЕДЕЛЕНИЯ (Пристав Баз) ---
     path('api/generate_distribution/', generate_auto_distribution, name='generate_distribution'),
@@ -86,7 +77,6 @@ urlpatterns = [
     path('cabinet/', VolunteerCabinetView.as_view(), name='cabinet'),
     path('curator-panel/', CuratorPanelView.as_view(), name='curator-panel'),
     path('board-appl/', VolunteerBoardView.as_view(), name='board'),
-    path('commands/<int:pk>/remove-volunteer/', RemoveVolunteerFromCommandView.as_view(), name='remove-volunteer'),
     path('api/curator/penalty/', DeductPointsView.as_view(), name='deduct-points'),
     
     # Панели

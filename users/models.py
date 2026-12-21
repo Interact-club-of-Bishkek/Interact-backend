@@ -5,11 +5,8 @@ import uuid
 from django.db import models
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from django.db.models.signals import post_save, post_delete
-from django.dispatch import receiver
 from django.utils.text import slugify
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin, BaseUserManager
-from django.db.models.functions import Coalesce
 
 from directions.models import VolunteerDirection
 
@@ -113,7 +110,6 @@ class Volunteer(AbstractBaseUser, PermissionsMixin):
     REQUIRED_FIELDS = []
 
     def generate_unique_login(self, base_name):
-        base_login = base_name.lower().replace(" ", "").replace("ё", "e")
         while True:
             random_suffix = ''.join(random.choices(string.digits, k=4))
             login_candidate = f"user_{random_suffix}"
@@ -225,7 +221,7 @@ class ActivitySubmission(models.Model):
         verbose_name="Направление (для куратора)"
     )
 
-    date = models.DateField("Дата выполнения", default=timezone.now)
+    date = models.DateField("Дата выполнения", default=timezone.localdate)
     points_awarded = models.DecimalField(
         "Начислено баллов", 
         max_digits=6, decimal_places=1, 
@@ -566,8 +562,6 @@ class SponsorTask(models.Model):
         ordering = ['-created_at']
 
 
-from django.db.models import Sum, F, DecimalField, ExpressionWrapper
-from django.db.models.functions import Coalesce
 from decimal import Decimal
 
 def recalc_volunteer_points(volunteer_id):
