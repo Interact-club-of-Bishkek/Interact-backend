@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.db.models.fields.files import FieldFile
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -58,7 +59,7 @@ class AuditRecordingTests(TestCase):
         data = {}
         for name, field in form.fields.items():
             value = form.initial.get(name, field.initial)
-            if value is None:
+            if value is None or isinstance(value, FieldFile):
                 continue
             if isinstance(value, (list, tuple)):
                 data[name] = [getattr(v, "pk", v) for v in value]
