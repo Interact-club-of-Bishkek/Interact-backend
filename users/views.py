@@ -1,3 +1,4 @@
+from logs.audit import audited_update
 import logging
 from functools import lru_cache
 from datetime import datetime, timedelta
@@ -50,6 +51,7 @@ from interact.permissions import is_management, is_submission_reviewer
 from projects.models import Project, TeamMember
 from directions.models import VolunteerDirection
 from commands.models import Command
+from .models import recalc_points_for
 from .models import (
     approved_points_subquery,
     AppSettings, Attendance, Recruitment, RecruitmentApplication, RecruitmentAttachment, RecruitmentQuestion, Volunteer, ActivityTask, ActivitySubmission, YellowCard, ChatSession, ChatMessage, 
@@ -359,7 +361,11 @@ class CuratorSubmissionViewSet(viewsets.ModelViewSet):
         count = len(pending_ids)
         if count > 0:
             # Массово обновляем статус без ошибок distinct() в БД
-            ActivitySubmission.objects.filter(id__in=pending_ids).update(status='approved')
+            qs = ActivitySubmission.objects.filter(id__in=pending_ids)
+            volunteer_ids = set(qs.values_list('volunteer_id', flat=True))
+            audited_update(qs, status='approved')
+            # update() не вызывает save(), поэтому баллы пересчитываем сами
+            recalc_points_for(volunteer_ids)
         return Response({"message": f"Успешно принято отчетов: {count}", "count": count})
     
 class RecruitmentApplicationListCreateView(generics.ListCreateAPIView):
@@ -604,9 +610,9 @@ class RecruitmentApplicationBulkUpdateView(APIView):
             return Response({"error": f"Неверный статус. Допустимые: {list(valid_statuses)}"}, status=status.HTTP_400_BAD_REQUEST)
 
         # Обновляем все заявки одним SQL-запросом (это намного быстрее)
-        updated_count = RecruitmentApplication.objects.filter(
-            id__in=application_ids
-        ).update(status=new_status)
+        updated_count = audited_update(
+            RecruitmentApplication.objects.filter(id__in=application_ids), status=new_status
+        )
 
         return Response({
             "status": "success", 
@@ -686,7 +692,7 @@ class VolunteerViewSet(viewsets.ModelViewSet):
         if instance.pk == self.request.user.pk:
             raise PermissionDenied("Нельзя отключить собственный аккаунт.")
         # Волонтёра не удаляем из базы: отчёты, баллы и история остаются, а вход отключается
-        Volunteer.objects.filter(pk=instance.pk).update(is_active=False)
+        audited_update(Volunteer.objects.filter(pk=instance.pk), is_active=False)
 
 
 class AttendanceViewSet(viewsets.ViewSet):

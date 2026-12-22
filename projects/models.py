@@ -1,13 +1,12 @@
 from django.db import models
 from django.urls import reverse
 from directions.models import ProjectDirection
-from logs.loggable_model import LoggableModel
 from django.utils import timezone
 from django.utils.text import slugify
 
 
 
-class Project(LoggableModel):
+class Project(models.Model):
     
     CATEGORY_CHOICES = [
         ("sport", "Спорт"),

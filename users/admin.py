@@ -1,3 +1,4 @@
+from logs.audit import audited_update
 from django.db.models import Q, TextField
 from django.db.models.functions import Cast
 from django.contrib import admin
@@ -92,12 +93,12 @@ class VolunteerAdmin(admin.ModelAdmin):
 
     @admin.action(description="🚫 Отключить (сделать неактивными)")
     def deactivate_selected(self, request, queryset):
-        count = queryset.exclude(pk=request.user.pk).update(is_active=False)
+        count = audited_update(queryset.exclude(pk=request.user.pk), is_active=False)
         self.message_user(request, f"Отключено волонтёров: {count}. Данные и баллы сохранены.")
 
     @admin.action(description="✅ Включить (сделать активными)")
     def activate_selected(self, request, queryset):
-        count = queryset.update(is_active=True)
+        count = audited_update(queryset, is_active=True)
         self.message_user(request, f"Включено волонтёров: {count}.")
     filter_horizontal = ('direction', 'groups', 'user_permissions')
     inlines = [YellowCardInline, ActivitySubmissionInline]

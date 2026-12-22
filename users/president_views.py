@@ -3,6 +3,7 @@ API кабинета президента (/president-panel/): рубильни�
 
 Доступ: президент, администратор и суперпользователь (interact.permissions.IsManagement).
 """
+from logs.audit import audited_update
 from django.db.models import Q
 from rest_framework import status
 from rest_framework.response import Response
@@ -148,6 +149,6 @@ class PresidentVolunteerUpdateView(APIView):
 
         # update_fields: save() волонтёра сам повышает кураторов до роли «Куратор»,
         # а здесь президент явно задаёт роль, поэтому пишем только нужные поля
-        Volunteer.objects.filter(pk=volunteer.pk).update(**{f: getattr(volunteer, f) for f in fields})
+        audited_update(Volunteer.objects.filter(pk=volunteer.pk), **{f: getattr(volunteer, f) for f in fields})
         volunteer.refresh_from_db()
         return Response(_volunteer_row(volunteer))

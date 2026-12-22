@@ -117,10 +117,12 @@ JAZZMIN_SETTINGS = {
     "topmenu_links": [
         {"name": "Главная", "url": "admin:index"},
         {"name": "📘 Документация", "url": "/admin/docs/"},
+        {"name": "🕘 Журнал изменений", "url": "/admin/logs/", "permissions": ["logs.view_actionlog"]},
         {"name": "Сайт", "url": "/", "new_window": True},
     ],
     "usermenu_links": [
         {"name": "Документация", "url": "/admin/docs/", "icon": "fas fa-book"},
+        {"name": "Журнал изменений", "url": "/admin/logs/", "icon": "fas fa-history", "permissions": ["logs.view_actionlog"]},
     ],
     "custom_links": {
         "users": [{"name": "Документация", "url": "/admin/docs/", "icon": "fas fa-book"}],
@@ -168,7 +170,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    "logs.middleware.AdminPageLoggingMiddleware",
+    "logs.audit.AuditMiddleware",
 ]
 
 ROOT_URLCONF = 'interact.urls'

@@ -1,104 +1,144 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="UTF-8">
-<title>История действий администраторов</title>
+{% extends "admin/base_site.html" %}
 
+{% block extrastyle %}{{ block.super }}
 <style>
-body { font-family: Inter, sans-serif; background: #eef1f5; margin:0; padding:30px 40px; }
-h1 { font-size: 32px; margin-bottom: 25px; }
+  .audit-filters .form-control, .audit-filters .custom-select { font-size: .9rem; }
+  .audit-entry { border: 1px solid rgba(128,128,128,.35); border-radius: .45rem; margin-bottom: 1rem; overflow: hidden; }
+  .audit-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .55rem .85rem;
+                background: rgba(128,128,128,.12); border-bottom: 1px solid rgba(128,128,128,.3); font-size: .9rem; }
+  .audit-head .who { font-weight: 600; }
+  .audit-head .obj { font-family: SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; }
+  .audit-head .when { margin-left: auto; opacity: .75; font-size: .82rem; white-space: nowrap; }
+  .badge-create { background: #2da44e; color: #fff; }
+  .badge-update { background: #bf8700; color: #fff; }
+  .badge-delete { background: #cf222e; color: #fff; }
+  .badge-src { background: rgba(128,128,128,.3); color: inherit; font-weight: 500; }
 
-.log {
-    background: #fff;
-    border-radius: 14px;
-    padding: 20px 24px;
-    margin-bottom: 18px;
-    box-shadow: 0 3px 10px rgba(0,0,0,0.08);
-    cursor: pointer;
-    border-left: 6px solid #4a90e2;
-    transition: background 0.2s, border-left 0.2s;
-}
-.log:hover { background: #f9fafc; }
-
-.header { display: flex; justify-content: space-between; align-items: center; }
-.timestamp { font-size: 14px; color: #777; }
-
-.details { margin-top: 14px; display: none; animation: fadeIn 0.25s ease; }
-.diff-table { width:100%; border-collapse: collapse; margin-top:12px; }
-.diff-table th { padding:8px; background:#f1f4f8; border-radius:6px; text-align:left; }
-.diff-table td { padding:8px; vertical-align:top; }
-
-.old { color:#c0392b; font-weight:600; }
-.new { color:#27ae60; font-weight:600; }
-.field-name { font-weight:600; color:#34495e; }
-
-/* Цвета действий админа */
-.action-login { color:#27ae60; font-weight:600; border-left:6px solid #27ae60; padding-left:18px; }
-.action-logout { color:#c0392b; font-weight:600; border-left:6px solid #c0392b; padding-left:18px; }
-.action-page { color:#2980b9; font-weight:600; border-left:6px solid #2980b9; padding-left:18px; }
-
-.action-create { color:#27ae60; font-weight:600; border-left:6px solid #27ae60; padding-left:18px; }
-.action-update { color:#e67e22; font-weight:600; border-left:6px solid #e67e22; padding-left:18px; }
-.action-delete { color:#c0392b; font-weight:600; border-left:6px solid #c0392b; padding-left:18px; }
+  .file-head { padding: .35rem .85rem; font-family: SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem;
+               background: rgba(128,128,128,.07); border-top: 1px solid rgba(128,128,128,.22); border-bottom: 1px solid rgba(128,128,128,.22); }
+  .file-head:first-child { border-top: 0; }
+  table.diff { width: 100%; border-collapse: collapse; table-layout: fixed;
+               font-family: SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; line-height: 1.45; margin: 0; }
+  table.diff td { padding: 0 .5rem; vertical-align: top; white-space: pre-wrap; word-break: break-word; border: 0; }
+  table.diff td.num { width: 3.2rem; text-align: right; opacity: .55; user-select: none; padding-right: .6rem; }
+  table.diff td.sign { width: 1.1rem; padding: 0 .15rem; text-align: center; user-select: none; }
+  table.diff td.mid { border-left: 1px solid rgba(128,128,128,.3); }
+  table.diff tr.gap td { background: rgba(84,174,255,.12); color: rgba(128,128,128,.9); text-align: center; padding: .1rem; }
+  .c-del { background: rgba(248,81,73,.15); }
+  .c-del.num, .c-del.sign { background: rgba(248,81,73,.25); }
+  .c-add { background: rgba(46,160,67,.15); }
+  .c-add.num, .c-add.sign { background: rgba(46,160,67,.25); }
+  .c-empty { background: rgba(128,128,128,.07); }
+  .hl-del { background: rgba(248,81,73,.45); border-radius: .15rem; }
+  .hl-add { background: rgba(46,160,67,.45); border-radius: .15rem; }
+  .diff-cols { display: flex; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .7; }
+  .diff-cols div { flex: 1; padding: .25rem .85rem; }
+  .diff-cols div + div { border-left: 1px solid rgba(128,128,128,.3); }
 </style>
-</head>
-<body>
+{% endblock %}
 
-<h1>История действий администраторов</h1>
+{% block content_title %}<h1 class="m-0"><i class="fas fa-history mr-2"></i>Журнал изменений</h1>{% endblock %}
 
-{% for log in logs %}
-<div class="log" onclick="toggleDetails({{ log.id }})">
-    <div class="header">
-        <div>
-            {% if "logged in" in log.object_repr %}
-                <span class="action-login">{{ log.user }}</span> вошёл в админку
-            {% elif "logged out" in log.object_repr %}
-                <span class="action-logout">{{ log.user }}</span> вышел из админки
-            {% elif "Admin page view" in log.object_repr %}
-                <span class="action-page">{{ log.user }}</span> перешёл на страницу "{{ log.change_message|default:"—" }}"
-            {% else %}
-                {% if log.action_flag == 1 %}
-                    <span class="action-create">{{ log.user }}</span> создал объект
-                {% elif log.action_flag == 2 %}
-                    <span class="action-update">{{ log.user }}</span> изменил объект
-                {% elif log.action_flag == 3 %}
-                    <span class="action-delete">{{ log.user }}</span> удалил объект
-                {% else %}
-                    {{ log.user }}
-                {% endif %}
-                <strong>{{ log.model_name }}:</strong> {{ log.object_repr }}{% if log.object_id %} (ID {{ log.object_id }}){% endif %}
-            {% endif %}
+{% block breadcrumbs %}
+<ol class="breadcrumb float-sm-right">
+  <li class="breadcrumb-item"><a href="{% url 'admin:index' %}"><i class="fa fa-tachometer-alt"></i> Главная</a></li>
+  <li class="breadcrumb-item active">Журнал изменений</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body pb-2">
+    <form method="get" class="audit-filters">
+      <div class="form-row">
+        <div class="col-lg-3 col-md-6 mb-2">
+          <input type="search" name="q" value="{{ f.q }}" class="form-control" placeholder="Поиск: кто, объект, текст, ID">
         </div>
-        <div class="timestamp">{{ log.action_time|date:"j F Y г. H:i" }}</div>
-    </div>
-
-    <div id="details-{{ log.id }}" class="details">
-        {% if log.changes %}
-        <table class="diff-table">
-            <tr><th>Поле</th><th>Было</th><th>Стало</th></tr>
-            {% for field, diff in log.changes.items %}
-            <tr>
-                <td class="field-name">{{ field }}</td>
-                <td class="old">{{ diff.old|default:"-" }}</td>
-                <td class="new">{{ diff.new|default:"изменено" }}</td>
-            </tr>
-            {% endfor %}
-        </table>
-        {% else %}
-            <div style="color:#555; font-style:italic;">Изменений нет.</div>
-        {% endif %}
-    </div>
+        <div class="col-lg-2 col-md-6 mb-2">
+          <select name="model" class="custom-select">
+            <option value="">Все разделы</option>
+            {% for label, name in models %}<option value="{{ label }}" {% if f.model == label %}selected{% endif %}>{{ name|capfirst }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-lg-2 col-md-4 mb-2">
+          <select name="action" class="custom-select">
+            <option value="">Все действия</option>
+            {% for value, name in actions %}<option value="{{ value }}" {% if f.action == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-lg-1 col-md-4 mb-2">
+          <select name="source" class="custom-select">
+            <option value="">Везде</option>
+            {% for value, name in sources %}<option value="{{ value }}" {% if f.source == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-lg-1 col-md-2 col-6 mb-2"><input type="date" name="from" value="{{ f.from }}" class="form-control" title="С даты"></div>
+        <div class="col-lg-1 col-md-2 col-6 mb-2"><input type="date" name="to" value="{{ f.to }}" class="form-control" title="По дату"></div>
+        <div class="col-lg-2 mb-2 d-flex">
+          <button class="btn btn-primary flex-fill mr-1" type="submit"><i class="fas fa-filter"></i> Найти</button>
+          <a class="btn btn-outline-secondary" href="{% url 'system_logs' %}" title="Сбросить"><i class="fas fa-times"></i></a>
+        </div>
+      </div>
+    </form>
+    <p class="text-muted small mb-0">Найдено записей: {{ total }}. Слева — как было, справа — как стало. Записываются изменения из админки и с сайта; пароли скрыты.</p>
+  </div>
 </div>
-{% empty %}
-<div>Пока нет логов.</div>
+
+{% for item in entries %}{% with log=item.log %}
+<div class="audit-entry">
+  <div class="audit-head">
+    <span class="badge badge-{{ log.action }}">{{ log.get_action_display }}</span>
+    <span class="who"><i class="fas fa-user-circle mr-1"></i>{{ log.user_repr|default:log.user|default:"Неизвестно" }}</span>
+    <span class="text-muted">·</span>
+    <span>{{ log.model_name|capfirst }}</span>
+    <span class="obj">{{ log.object_repr }}{% if log.object_id %} <span class="text-muted">#{{ log.object_id }}</span>{% endif %}</span>
+    {% if log.source %}<span class="badge badge-src">{{ log.get_source_display }}</span>{% endif %}
+    <span class="when" title="{{ log.path }}">{{ log.timestamp|date:"d.m.Y H:i:s" }}</span>
+  </div>
+  {% if item.fields %}
+    <div class="diff-cols"><div>Было</div><div>Стало</div></div>
+    {% for field in item.fields %}
+      <div class="file-head">{{ field.label|capfirst }} <span class="text-muted">({{ field.name }})</span></div>
+      <table class="diff">
+        {% for r in field.rows %}
+          {% if r.kind == "gap" %}
+            <tr class="gap"><td colspan="6">⋯</td></tr>
+          {% else %}
+            <tr>
+              {% if r.old_no %}
+                <td class="num {% if r.kind == 'same' %}{% else %}c-del{% endif %}">{{ r.old_no }}</td>
+                <td class="sign {% if r.kind != 'same' %}c-del{% endif %}">{% if r.kind != 'same' %}−{% endif %}</td>
+                <td class="{% if r.kind != 'same' %}c-del{% endif %}">{{ r.old }}</td>
+              {% else %}
+                <td class="num c-empty"></td><td class="sign c-empty"></td><td class="c-empty"></td>
+              {% endif %}
+              {% if r.new_no %}
+                <td class="num mid {% if r.kind != 'same' %}c-add{% endif %}">{{ r.new_no }}</td>
+                <td class="sign {% if r.kind != 'same' %}c-add{% endif %}">{% if r.kind != 'same' %}+{% endif %}</td>
+                <td class="{% if r.kind != 'same' %}c-add{% endif %}">{{ r.new }}</td>
+              {% else %}
+                <td class="num mid c-empty"></td><td class="sign c-empty"></td><td class="c-empty"></td>
+              {% endif %}
+            </tr>
+          {% endif %}
+        {% endfor %}
+      </table>
+    {% endfor %}
+  {% else %}
+    <div class="p-3 text-muted small">Подробностей нет.</div>
+  {% endif %}
+</div>
+{% endwith %}{% empty %}
+<div class="card"><div class="card-body text-muted">Записей пока нет. Здесь появится каждое изменение данных: в админке и на сайте.</div></div>
 {% endfor %}
 
-<script>
-function toggleDetails(id) {
-    let el = document.getElementById("details-" + id);
-    el.style.display = (el.style.display === "block") ? "none" : "block";
-}
-</script>
-
-</body>
-</html>
+{% if page.has_other_pages %}
+<nav>
+  <ul class="pagination justify-content-center">
+    {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?{{ query }}{% if query %}&{% endif %}page={{ page.previous_page_number }}">← Новее</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">{{ page.number }} из {{ page.paginator.num_pages }}</span></li>
+    {% if page.has_next %}<li class="page-item"><a class="page-link" href="?{{ query }}{% if query %}&{% endif %}page={{ page.next_page_number }}">Старше →</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}
+{% endblock %}
