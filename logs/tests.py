@@ -155,3 +155,23 @@ class SplitDiffTests(TestCase):
     def test_escapes_html(self):
         rows = split_diff("<b>x</b>", "<i>y</i>")
         self.assertNotIn("<b>", rows[0]["old"])
+
+
+class AdminChangesPageTests(TestCase):
+    def test_staff_sees_only_admin_changes(self):
+        staff = make_user("staff", is_staff=True, role="curator")
+        ActionLog.objects.create(action="update", model_name="проект", source="admin",
+                                 object_repr="Из админки", changes="{}")
+        ActionLog.objects.create(action="update", model_name="проект", source="site",
+                                 object_repr="С сайта", changes="{}")
+        self.assertEqual(self.client.get("/admin/admin-changes/").status_code, 302)
+        self.client.force_login(staff)
+        resp = self.client.get("/admin/admin-changes/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Из админки")
+        self.assertNotContains(resp, "С сайта")
+        self.assertEqual(self.client.get("/admin/logs/").status_code, 403)
+
+    def test_volunteer_without_admin_access_cannot_open(self):
+        self.client.force_login(make_user("vol"))
+        self.assertEqual(self.client.get("/admin/admin-changes/").status_code, 302)

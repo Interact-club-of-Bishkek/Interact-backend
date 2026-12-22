@@ -91,10 +91,22 @@ def _parse_date(value):
 
 @staff_member_required
 def logs_view(request):
+    """Полный журнал: изменения из админки и с сайта. Только суперпользователь."""
     if not request.user.is_superuser:
         raise PermissionDenied("Журнал изменений доступен только главному администратору.")
+    return _journal(request, admin_only=False)
 
+
+@staff_member_required
+def admin_changes_view(request):
+    """Только изменения, сделанные в админке. Для всех, у кого есть доступ в админку."""
+    return _journal(request, admin_only=True)
+
+
+def _journal(request, admin_only):
     qs = ActionLog.objects.select_related("user").order_by("-timestamp")
+    if admin_only:
+        qs = qs.filter(source="admin")
     q = request.GET.get("q", "").strip()
     model = request.GET.get("model", "")
     action = request.GET.get("action", "")
@@ -111,7 +123,7 @@ def logs_view(request):
         qs = qs.filter(model_label=model)
     if action in dict(ActionLog.ACTION_CHOICES):
         qs = qs.filter(action=action)
-    if source in dict(ActionLog.SOURCE_CHOICES):
+    if not admin_only and source in dict(ActionLog.SOURCE_CHOICES):
         qs = qs.filter(source=source)
     tz = timezone.get_current_timezone()
     if date_from:
@@ -121,13 +133,16 @@ def logs_view(request):
             datetime.combine(date_to + timedelta(days=1), datetime.min.time()), tz))
 
     page = Paginator(qs, PAGE_SIZE).get_page(request.GET.get("page"))
-    models = (ActionLog.objects.exclude(model_label="").order_by()
+    base = ActionLog.objects.filter(source="admin") if admin_only else ActionLog.objects.all()
+    models = (base.exclude(model_label="").order_by()
               .values_list("model_label", "model_name").distinct())
     params = request.GET.copy()
     params.pop("page", None)
 
     return render(request, "logs/logs.html", {
-        "title": "Журнал изменений",
+        "title": "Изменения в админке" if admin_only else "Журнал изменений",
+        "admin_only": admin_only,
+        "page_url": request.path,
         "entries": [build_entry(log) for log in page.object_list],
         "page": page,
         "models": sorted(set(models), key=lambda m: m[1].lower()),

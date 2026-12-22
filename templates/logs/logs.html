@@ -37,12 +37,12 @@
 </style>
 {% endblock %}
 
-{% block content_title %}<h1 class="m-0"><i class="fas fa-history mr-2"></i>Журнал изменений</h1>{% endblock %}
+{% block content_title %}<h1 class="m-0"><i class="fas {% if admin_only %}fa-user-shield{% else %}fa-history{% endif %} mr-2"></i>{{ title }}</h1>{% endblock %}
 
 {% block breadcrumbs %}
 <ol class="breadcrumb float-sm-right">
   <li class="breadcrumb-item"><a href="{% url 'admin:index' %}"><i class="fa fa-tachometer-alt"></i> Главная</a></li>
-  <li class="breadcrumb-item active">Журнал изменений</li>
+  <li class="breadcrumb-item active">{{ title }}</li>
 </ol>
 {% endblock %}
 
@@ -66,21 +66,21 @@
             {% for value, name in actions %}<option value="{{ value }}" {% if f.action == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
           </select>
         </div>
-        <div class="col-md-3 col-6 mb-2">
+        {% if not admin_only %}<div class="col-md-3 col-6 mb-2">
           <select name="source" class="custom-select">
             <option value="">Везде</option>
             {% for value, name in sources %}<option value="{{ value }}" {% if f.source == value %}selected{% endif %}>{{ name }}</option>{% endfor %}
           </select>
-        </div>
+        </div>{% endif %}
         <div class="col-md-3 col-6 mb-2"><input type="date" name="from" value="{{ f.from }}" class="form-control" title="С даты"></div>
         <div class="col-md-3 col-6 mb-2"><input type="date" name="to" value="{{ f.to }}" class="form-control" title="По дату"></div>
         <div class="col-md-3 col-6 mb-2 d-flex">
           <button class="btn btn-primary flex-fill mr-1" type="submit"><i class="fas fa-filter"></i> Найти</button>
-          <a class="btn btn-outline-secondary" href="{% url 'system_logs' %}" title="Сбросить"><i class="fas fa-times"></i></a>
+          <a class="btn btn-outline-secondary" href="{{ page_url }}" title="Сбросить"><i class="fas fa-times"></i></a>
         </div>
       </div>
     </form>
-    <p class="text-muted small mb-0">Найдено записей: {{ total }}. Слева — как было, справа — как стало. Записываются изменения из админки и с сайта; пароли скрыты.</p>
+    <p class="text-muted small mb-0">Найдено записей: {{ total }}. Слева — как было, справа — как стало. {% if admin_only %}Здесь только изменения, сделанные в админке{% else %}Записываются изменения из админки и с сайта{% endif %}; пароли скрыты.</p>
   </div>
 </div>
 

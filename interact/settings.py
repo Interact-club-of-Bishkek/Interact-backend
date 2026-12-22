@@ -118,11 +118,13 @@ JAZZMIN_SETTINGS = {
         {"name": "Главная", "url": "admin:index"},
         {"name": "📘 Документация", "url": "/admin/docs/"},
         {"name": "🕘 Журнал изменений", "url": "/admin/logs/", "permissions": ["logs.view_actionlog"]},
+        {"name": "🛡 Изменения в админке", "url": "/admin/admin-changes/"},
         {"name": "Сайт", "url": "/", "new_window": True},
     ],
     "usermenu_links": [
         {"name": "Документация", "url": "/admin/docs/", "icon": "fas fa-book"},
         {"name": "Журнал изменений", "url": "/admin/logs/", "icon": "fas fa-history", "permissions": ["logs.view_actionlog"]},
+        {"name": "Изменения в админке", "url": "/admin/admin-changes/", "icon": "fas fa-user-shield"},
     ],
     "custom_links": {
         "users": [{"name": "Документация", "url": "/admin/docs/", "icon": "fas fa-book"}],

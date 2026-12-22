@@ -12,7 +12,7 @@ from django.contrib.sitemaps.views import sitemap
 from .sitemaps import ProjectSitemap, StaticViewSitemap # Импортируем наш класс из файла sitemaps.py
 # Импорты только для роутера
 from users.views import VolunteerViewSet
-from logs.views import logs_view
+from logs.views import admin_changes_view, logs_view
 from directions.views import VolunteerDirectionViewSet, ProjectDirectionViewSet
 
 # ------------------ Swagger Setup ------------------
@@ -45,6 +45,7 @@ urlpatterns = [
     # Документация для администраторов (до admin/, иначе адрес перехватит админка)
     path('admin/docs/', include('custom_admin.docs_urls')),
     path('admin/logs/', logs_view, name='system_logs'),  # журнал изменений, только суперпользователь
+    path('admin/admin-changes/', admin_changes_view, name='admin_changes'),  # изменения в админке, все сотрудники
     path('admin/', admin.site.urls),
     
     # 🔥 ПЕРЕНОСИМ SITEMAP СЮДА, НА САМЫЙ ВЕРХ!
