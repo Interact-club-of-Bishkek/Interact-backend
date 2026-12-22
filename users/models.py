@@ -60,6 +60,16 @@ class AppSettings(models.Model):
         obj, created = cls.objects.get_or_create(pk=1)
         return obj
 
+    def __str__(self):
+        return "Настройки сайта"
+
+def _person(volunteer):
+    """Короткое имя волонтёра для подписей объектов."""
+    if volunteer is None:
+        return "—"
+    return volunteer.name or volunteer.login
+
+
 # --- МОДЕЛЬ ВОЛОНТЕРА (ПОЛЬЗОВАТЕЛЬ) ---
 class Volunteer(AbstractBaseUser, PermissionsMixin):
     ROLE_CHOICES = [
@@ -277,6 +287,10 @@ class ActivitySubmission(models.Model):
         if vol_id:
             recalc_volunteer_points(vol_id)
 
+    def __str__(self):
+        # Для журнала и админки: сразу видно, чей отчёт и за что
+        return f"{_person(self.volunteer)}: {self.task.title if self.task_id else 'без задания'} ({self.date:%d.%m.%Y})"
+
 
 
 class Recruitment(models.Model):
@@ -455,6 +469,9 @@ class BotAccessConfig(models.Model):
         verbose_name = "Настройка доступа бота"
         verbose_name_plural = "Настройки доступа бота"
 
+    def __str__(self):
+        return f"Доступ к боту: {self.get_role_display()}"
+
 class Attendance(models.Model):
     STATUS_CHOICES = [
         ('present', 'П (Присутствовал)'),
@@ -474,6 +491,9 @@ class Attendance(models.Model):
         verbose_name = "Посещаемость"
         verbose_name_plural = "Журнал посещаемости"
         unique_together = ('volunteer', 'direction', 'date')
+
+    def __str__(self):
+        return f"{_person(self.volunteer)}: {self.date:%d.%m.%Y} ({self.get_status_display()})"
 
 class YellowCard(models.Model):
     volunteer = models.ForeignKey(Volunteer, on_delete=models.CASCADE, related_name='yellow_cards')
@@ -559,6 +579,9 @@ class MiniTeamMembership(models.Model):
         verbose_name_plural = "Участники мини-команд"
         unique_together = ('miniteam', 'volunteer')
 
+    def __str__(self):
+        return f"{_person(self.volunteer)} в {self.miniteam.title}"
+
 class SponsorTask(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Ожидает внимания'),
@@ -587,6 +610,10 @@ class SponsorTask(models.Model):
         verbose_name = "Спонсор / Задача"
         verbose_name_plural = "База спонсоров"
         ordering = ['-created_at']
+
+    def __str__(self):
+        who = f" → {_person(self.assigned_volunteer)}" if self.assigned_volunteer_id else ""
+        return f"{self.sponsor_name}{who}"
 
 
 

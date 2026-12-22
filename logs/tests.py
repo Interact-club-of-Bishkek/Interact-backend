@@ -142,6 +142,9 @@ class AuditRecordingTests(TestCase):
         self.assertEqual(self.vol.point, Decimal("10"))
         log = ActionLog.objects.get(model_label="users.activitysubmission", object_id=sub.pk)
         self.assertEqual(log.get_changes()["status"]["new"], "Принято")
+        # в журнале видно, чей это отчёт и за какое задание
+        self.assertIn(self.vol.name, log.object_repr)
+        self.assertIn("Уборка", log.object_repr)
 
 
 class SplitDiffTests(TestCase):
