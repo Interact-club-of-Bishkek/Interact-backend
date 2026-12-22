@@ -1,0 +1,231 @@
+/* Тема админки в стиле кабинетов сайта Interact Club:
+   тёмно-синий фон, голубой акцент #00c6ff, шрифт Inter, «стеклянные» карточки.
+   Подключается через JAZZMIN_SETTINGS["custom_css"]. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,900;1,900&display=swap');
+
+:root {
+    --ic-primary: #00c6ff;
+    --ic-primary-soft: rgba(0, 198, 255, .12);
+    --ic-bg: #020408;
+    --ic-bg-top: #10192e;
+    --ic-surface: rgba(15, 23, 42, .78);
+    --ic-surface-solid: #0d1526;
+    --ic-input: rgba(0, 0, 0, .3);
+    --ic-border: rgba(255, 255, 255, .09);
+    --ic-text: #e2e8f0;
+    --ic-muted: #94a3b8;
+    --ic-danger: #ef4444;
+    --ic-success: #22c55e;
+    --ic-warning: #f59e0b;
+}
+
+/* ---------- основа ---------- */
+body, .content-wrapper, .main-footer, .main-header, .main-sidebar, .brand-link,
+h1, h2, h3, h4, h5, h6, .btn, .form-control, .nav-link, table {
+    font-family: 'Inter', system-ui, sans-serif !important;
+}
+body { color: var(--ic-text); background: var(--ic-bg) !important; }
+.content-wrapper {
+    background: radial-gradient(circle at 50% 0%, var(--ic-bg-top) 0%, var(--ic-bg) 70%) fixed !important;
+    color: var(--ic-text);
+}
+a { color: var(--ic-primary); }
+a:hover { color: #7fe1ff; }
+.text-muted, .help, .helptext, small.text-muted, .form-text { color: var(--ic-muted) !important; }
+::selection { background: rgba(0, 198, 255, .35); }
+* { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.15) transparent; }
+
+/* Заголовки страниц — как в кабинетах: жирный курсив, капс */
+.content-header h1, .content-header .m-0 {
+    font-weight: 900 !important; font-style: italic; text-transform: uppercase;
+    letter-spacing: -.02em; color: #fff;
+}
+.card-title, .card-header h3, .card-header h4, fieldset h2, .module h2, .inline-group h2 {
+    font-weight: 800 !important; text-transform: uppercase; letter-spacing: .06em; font-size: .85rem !important;
+    color: var(--ic-muted) !important;
+}
+
+/* ---------- верхняя панель ---------- */
+.main-header.navbar {
+    background: rgba(2, 4, 8, .85) !important; backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--ic-border) !important;
+}
+.main-header .nav-link { color: var(--ic-muted) !important; font-weight: 600; }
+.main-header .nav-link:hover { color: var(--ic-primary) !important; }
+
+/* ---------- боковое меню ---------- */
+.main-sidebar, .main-sidebar::before {
+    background: #050a14 !important; border-right: 1px solid var(--ic-border);
+}
+.brand-link {
+    background: #050a14 !important; border-bottom: 1px solid var(--ic-border) !important;
+    font-weight: 900 !important; font-style: italic; text-transform: uppercase; letter-spacing: -.01em;
+}
+.brand-link .brand-text { color: #fff !important; font-weight: 900 !important; }
+.brand-link .brand-image { box-shadow: 0 0 0 2px var(--ic-primary-soft); background: #fff; }
+.user-panel { border-bottom: 1px solid var(--ic-border) !important; }
+.user-panel .info a { color: var(--ic-text) !important; font-weight: 600; }
+.nav-sidebar .nav-header {
+    color: var(--ic-muted) !important; font-size: .7rem !important; font-weight: 800;
+    text-transform: uppercase; letter-spacing: .12em; opacity: .8;
+}
+.nav-sidebar .nav-link {
+    color: var(--ic-muted) !important; border-radius: 12px !important; margin: 1px 6px;
+    font-weight: 600; transition: background .2s, color .2s;
+}
+.nav-sidebar .nav-link:hover { background: rgba(255,255,255,.04) !important; color: #fff !important; }
+.nav-sidebar .nav-link.active, .nav-sidebar > .nav-item.menu-open > .nav-link {
+    background: var(--ic-primary-soft) !important; color: var(--ic-primary) !important;
+    box-shadow: inset 0 0 0 1px rgba(0, 198, 255, .35) !important;
+}
+.nav-sidebar .nav-link .nav-icon { color: inherit !important; }
+.sidebar-form .form-control, .sidebar .form-control-sidebar {
+    background: var(--ic-input) !important; border: 1px solid var(--ic-border) !important; border-radius: 12px 0 0 12px !important;
+}
+
+/* ---------- карточки и блоки ---------- */
+.card, .module, .inline-group, .info-box, .small-box, .callout, .modal-content, .dropdown-menu, .popover {
+    background: var(--ic-surface) !important; backdrop-filter: blur(16px);
+    border: 1px solid var(--ic-border) !important; border-radius: 20px !important;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .35) !important; color: var(--ic-text);
+}
+.card-header, .card-footer, .modal-header, .modal-footer {
+    background: transparent !important; border-color: var(--ic-border) !important;
+}
+.card .card { box-shadow: none !important; background: rgba(255,255,255,.02) !important; }
+.callout { border-left: 5px solid var(--ic-primary) !important; }
+.callout-warning { border-left-color: var(--ic-warning) !important; }
+.callout-danger { border-left-color: var(--ic-danger) !important; }
+.callout-success { border-left-color: var(--ic-success) !important; }
+.dropdown-item { color: var(--ic-text) !important; border-radius: 8px; }
+.dropdown-item:hover { background: var(--ic-primary-soft) !important; color: var(--ic-primary) !important; }
+.dropdown-divider { border-color: var(--ic-border) !important; }
+
+/* ---------- кнопки ---------- */
+.btn { border-radius: 14px !important; font-weight: 700 !important; transition: transform .1s, box-shadow .2s, background .2s; }
+.btn:active { transform: scale(.98); }
+.btn-primary, .btn-info, input[type=submit].default, .submit-row input.default {
+    background: var(--ic-primary) !important; border-color: var(--ic-primary) !important; color: #000 !important;
+    box-shadow: 0 4px 15px rgba(0, 198, 255, .2) !important; text-transform: uppercase; letter-spacing: .04em; font-size: .8rem;
+}
+.btn-primary:hover, .btn-info:hover { background: #33d3ff !important; border-color: #33d3ff !important; }
+.btn-secondary, .btn-default, .btn-outline-secondary, .btn-light {
+    background: rgba(255,255,255,.05) !important; border: 1px solid var(--ic-border) !important; color: var(--ic-text) !important;
+}
+.btn-secondary:hover, .btn-default:hover, .btn-outline-secondary:hover { border-color: var(--ic-primary) !important; color: var(--ic-primary) !important; }
+.btn-success { background: var(--ic-success) !important; border-color: var(--ic-success) !important; color: #03140a !important; }
+.btn-danger, .deletelink { background: rgba(239, 68, 68, .15) !important; border: 1px solid rgba(239, 68, 68, .45) !important; color: #fca5a5 !important; }
+.btn-danger:hover, .deletelink:hover { background: var(--ic-danger) !important; color: #fff !important; }
+.btn-warning { background: var(--ic-warning) !important; border-color: var(--ic-warning) !important; color: #1a1000 !important; }
+
+/* ---------- поля ввода ---------- */
+input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=file]),
+textarea, select, .form-control, .custom-select, .vTextField, .vIntegerField, .vDateField, .vTimeField {
+    background: var(--ic-input) !important; color: #fff !important;
+    border: 1px solid var(--ic-border) !important; border-radius: 12px !important;
+}
+input:focus, textarea:focus, select:focus, .form-control:focus, .custom-select:focus {
+    border-color: var(--ic-primary) !important; background: rgba(0, 198, 255, .05) !important;
+    box-shadow: 0 0 0 3px rgba(0, 198, 255, .15) !important; outline: none !important;
+}
+input::placeholder, textarea::placeholder { color: #64748b !important; }
+select option { background: var(--ic-surface-solid); color: #fff; }
+input[type=checkbox], input[type=radio] { accent-color: var(--ic-primary); }
+.input-group-text { background: rgba(255,255,255,.04) !important; border-color: var(--ic-border) !important; color: var(--ic-muted) !important; }
+.errorlist, .invalid-feedback, .errornote { color: #fca5a5 !important; }
+.errornote { background: rgba(239,68,68,.12) !important; border: 1px solid rgba(239,68,68,.4) !important; border-radius: 12px; }
+
+/* Select2 (списки с поиском) */
+.select2-container--default .select2-selection--single,
+.select2-container--default .select2-selection--multiple {
+    background: var(--ic-input) !important; border: 1px solid var(--ic-border) !important;
+    border-radius: 12px !important; min-height: 38px !important;
+}
+.select2-container--default .select2-selection--single .select2-selection__rendered { color: #fff !important; line-height: 36px !important; }
+.select2-container--default .select2-selection--multiple .select2-selection__choice {
+    background: var(--ic-primary-soft) !important; border: 1px solid rgba(0,198,255,.4) !important;
+    color: var(--ic-primary) !important; border-radius: 8px !important; margin-top: 6px !important; padding: 0 6px !important;
+}
+.select2-container--default .select2-selection--multiple .select2-selection__choice__remove { color: var(--ic-primary) !important; }
+.select2-dropdown { background: var(--ic-surface-solid) !important; border: 1px solid rgba(0,198,255,.4) !important; border-radius: 12px !important; overflow: hidden; }
+.select2-search__field { background: var(--ic-input) !important; color: #fff !important; border-radius: 8px !important; }
+.select2-container--default .select2-results__option { color: var(--ic-text) !important; background: transparent !important; }
+.select2-container--default .select2-results__option--highlighted[aria-selected] { background: var(--ic-primary) !important; color: #000 !important; }
+.select2-container--default .select2-results__option[aria-selected="true"] { background: var(--ic-primary-soft) !important; color: var(--ic-primary) !important; }
+
+/* Двойной список (направления, права) */
+.selector .selector-available, .selector .selector-chosen { border-radius: 14px !important; overflow: hidden; border: 1px solid var(--ic-border) !important; }
+.selector-available h2, .selector-chosen h2 { background: rgba(255,255,255,.04) !important; color: var(--ic-text) !important; }
+.selector-chosen h2 { background: var(--ic-primary-soft) !important; color: var(--ic-primary) !important; }
+.selector select { background: var(--ic-input) !important; border: 0 !important; border-radius: 0 !important; }
+
+/* ---------- таблицы ---------- */
+.table, #result_list, table { color: var(--ic-text) !important; background: transparent !important; }
+.table thead th, #result_list thead th, .table th {
+    background: rgba(255,255,255,.03) !important; color: var(--ic-muted) !important;
+    font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em;
+    border-color: var(--ic-border) !important; border-bottom-width: 1px !important;
+}
+#result_list thead th a, .table thead th a { color: var(--ic-muted) !important; }
+#result_list thead th.sorted a { color: var(--ic-primary) !important; }
+.table td, .table th, #result_list td { border-color: var(--ic-border) !important; vertical-align: middle; }
+.table-striped tbody tr:nth-of-type(odd), #result_list tbody tr:nth-child(odd) { background: rgba(255,255,255,.015) !important; }
+.table-hover tbody tr:hover, #result_list tbody tr:hover { background: rgba(0,198,255,.06) !important; }
+#result_list tbody tr.selected { background: rgba(0,198,255,.12) !important; }
+#result_list th a, #result_list td a { font-weight: 600; }
+.paginator, .pagination .page-link { color: var(--ic-text) !important; }
+.pagination .page-link { background: rgba(255,255,255,.04) !important; border-color: var(--ic-border) !important; border-radius: 10px !important; margin: 0 2px; }
+.pagination .page-item.active .page-link { background: var(--ic-primary) !important; border-color: var(--ic-primary) !important; color: #000 !important; }
+
+/* Панель действий, фильтры, поиск в списках */
+.actions, #changelist-search, #toolbar, .object-tools { color: var(--ic-text); }
+#changelist-filter, .changelist-filter { background: var(--ic-surface) !important; border: 1px solid var(--ic-border) !important; border-radius: 20px !important; }
+#changelist-filter h2, #changelist-filter h3 { color: var(--ic-muted) !important; }
+#changelist-filter li.selected a { color: var(--ic-primary) !important; font-weight: 700; }
+
+/* ---------- значки, уведомления, вкладки ---------- */
+.badge { border-radius: 8px; font-weight: 700; }
+.badge-primary, .badge-info { background: var(--ic-primary) !important; color: #000 !important; }
+.badge-success { background: rgba(34,197,94,.18) !important; color: #4ade80 !important; }
+.badge-danger { background: rgba(239,68,68,.18) !important; color: #f87171 !important; }
+.badge-warning { background: rgba(245,158,11,.18) !important; color: #fbbf24 !important; }
+.alert { border-radius: 16px !important; border: 1px solid var(--ic-border) !important; backdrop-filter: blur(10px); }
+.alert-success, .messagelist .success { background: rgba(34,197,94,.12) !important; color: #86efac !important; border-color: rgba(34,197,94,.35) !important; }
+.alert-info, .messagelist .info { background: var(--ic-primary-soft) !important; color: #7fe1ff !important; border-color: rgba(0,198,255,.35) !important; }
+.alert-warning, .messagelist .warning { background: rgba(245,158,11,.12) !important; color: #fcd34d !important; border-color: rgba(245,158,11,.35) !important; }
+.alert-danger, .messagelist .error { background: rgba(239,68,68,.12) !important; color: #fca5a5 !important; border-color: rgba(239,68,68,.35) !important; }
+.nav-tabs { border-color: var(--ic-border) !important; }
+.nav-tabs .nav-link { color: var(--ic-muted) !important; border: 0 !important; border-radius: 12px 12px 0 0 !important; font-weight: 600; }
+.nav-tabs .nav-link.active { color: var(--ic-primary) !important; background: var(--ic-primary-soft) !important; box-shadow: inset 0 -2px 0 var(--ic-primary); }
+.breadcrumb { background: transparent !important; }
+.breadcrumb-item, .breadcrumb-item a { color: var(--ic-muted) !important; font-weight: 600; font-size: .85rem; }
+.breadcrumb-item.active { color: var(--ic-text) !important; }
+.main-footer { background: transparent !important; border-top: 1px solid var(--ic-border) !important; color: var(--ic-muted) !important; font-size: .8rem; }
+
+/* Плитки на главной админки */
+.small-box .icon { color: rgba(0,198,255,.18) !important; }
+.info-box-icon { border-radius: 14px !important; background: var(--ic-primary-soft) !important; color: var(--ic-primary) !important; }
+
+/* ---------- страница входа в админку ---------- */
+body.login-page {
+    background: radial-gradient(circle at 50% 0%, var(--ic-bg-top) 0%, var(--ic-bg) 100%) !important;
+}
+.login-page .login-logo, .login-box .login-logo { display: block !important; margin-bottom: 1.2rem; }
+.login-page .login-logo a, .login-page .login-logo h1 {
+    color: #fff !important; font-weight: 900 !important; font-style: italic; text-transform: uppercase;
+    letter-spacing: -.03em; font-size: 2.3rem;
+}
+.login-page .login-logo img { display: none; }
+.login-page .login-logo::after {
+    content: "Volunteer Club · Админка"; display: block; font-size: .65rem; font-weight: 700; font-style: normal;
+    letter-spacing: .4em; text-transform: uppercase; color: var(--ic-primary); margin-top: .2rem;
+}
+.login-box { width: 400px; max-width: 92vw; margin-top: 0 !important; }
+.login-box .card, .login-card-body {
+    background: rgba(15, 23, 42, .75) !important; border-radius: 24px !important; backdrop-filter: blur(20px);
+}
+.login-card-body { padding: 2rem !important; }
+.login-box-msg { color: var(--ic-muted) !important; font-weight: 600; }
+.login-page .btn-primary { width: 100%; padding: .85rem; border-radius: 16px !important; }
+.login-page .input-group .form-control { border-radius: 16px 0 0 16px !important; padding: 1.3rem 1rem; }
+.login-page .input-group-append .input-group-text { border-radius: 0 16px 16px 0 !important; }

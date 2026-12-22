@@ -91,14 +91,14 @@ SITE_ID = 1
 JAZZMIN_SETTINGS = {
     "site_title": "Interact CRM",
     "site_header": "Управление",
-    "site_brand": "Interact CRM",
+    "site_brand": "Interact",
     "welcome_sign": "Interact Club of Bishkek",
     
     # 🔥 Указываем путь относительно папки static
     "site_logo": "img/logo.png",
     "site_icon": "img/logo.png", # Это будет favicon в кладке браузера
     "login_logo": None,
-    "custom_css": "css/admin_dark.css",
+    "custom_css": "css/admin_interact.css",  # тема в стиле кабинетов сайта
     
     "icons": {
         "auth": "fas fa-users-cog",
@@ -137,21 +137,21 @@ JAZZMIN_UI_TWEAKS = {
     "body_small_text": False,
     "brand_small_text": False,
     "brand_colour": "navbar-dark",
-    "accent": "accent-primary",
+    "accent": "accent-info",
     "navbar": "navbar-dark",
     "no_navbar_border": True,
     "navbar_fixed": False,
     "layout_boxed": False,
     "footer_fixed": False,
     "sidebar_fixed": True,
-    "sidebar": "sidebar-dark-navy",
+    "sidebar": "sidebar-dark-info",
     "sidebar_nav_small_text": False,
     "sidebar_disable_expand": False,
     "sidebar_nav_child_indent": False,
     "sidebar_nav_compact_style": True,
     "sidebar_nav_legacy_style": False,
     "sidebar_nav_flat_style": False,
-    "theme": "superhero",
+    "theme": "darkly",
     "dark_mode_theme": "darkly",
     "button_classes": {
         "primary": "btn-primary",
