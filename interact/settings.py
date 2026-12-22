@@ -88,6 +88,9 @@ SITE_ID = 1
 
 # settings.py
 
+# Вход в админку без ?next= раньше уводил на несуществующий /accounts/profile/
+LOGIN_REDIRECT_URL = '/admin/'
+
 JAZZMIN_SETTINGS = {
     "site_title": "Interact CRM",
     "site_header": "Управление",

@@ -117,14 +117,20 @@ a:hover { color: #7fe1ff; }
 .btn-danger, .deletelink { background: rgba(239, 68, 68, .15) !important; border: 1px solid rgba(239, 68, 68, .45) !important; color: #fca5a5 !important; }
 .btn-danger:hover, .deletelink:hover { background: var(--ic-danger) !important; color: #fff !important; }
 .btn-warning { background: var(--ic-warning) !important; border-color: var(--ic-warning) !important; color: #1a1000 !important; }
+/* Маленькие кнопки (таблицы, главная админки) — без капса, компактные */
+.btn-xs, .btn-sm { text-transform: none !important; letter-spacing: 0 !important; font-size: .75rem !important;
+                   padding: .2rem .6rem !important; border-radius: 10px !important; box-shadow: none !important; }
+/* Кнопки сохранения справа в форме */
+#jazzy-actions .btn { white-space: normal; text-transform: none; letter-spacing: 0; font-size: .85rem; margin-bottom: .5rem; }
+#jazzy-actions .btn-success { box-shadow: 0 4px 15px rgba(34, 197, 94, .2) !important; }
 
 /* ---------- поля ввода ---------- */
-input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=file]),
-textarea, select, .form-control, .custom-select, .vTextField, .vIntegerField, .vDateField, .vTimeField {
+input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=file]):not(.btn),
+textarea, select, .form-control:not(.btn), .custom-select, .vTextField, .vIntegerField, .vDateField, .vTimeField {
     background: var(--ic-input) !important; color: #fff !important;
     border: 1px solid var(--ic-border) !important; border-radius: 12px !important;
 }
-input:focus, textarea:focus, select:focus, .form-control:focus, .custom-select:focus {
+input:not(.btn):focus, textarea:focus, select:focus, .form-control:not(.btn):focus, .custom-select:focus {
     border-color: var(--ic-primary) !important; background: rgba(0, 198, 255, .05) !important;
     box-shadow: 0 0 0 3px rgba(0, 198, 255, .15) !important; outline: none !important;
 }
@@ -207,25 +213,35 @@ input[type=checkbox], input[type=radio] { accent-color: var(--ic-primary); }
 .info-box-icon { border-radius: 14px !important; background: var(--ic-primary-soft) !important; color: var(--ic-primary) !important; }
 
 /* ---------- страница входа в админку ---------- */
-body.login-page {
+body.jazzmin-login-page, body.login-page {
     background: radial-gradient(circle at 50% 0%, var(--ic-bg-top) 0%, var(--ic-bg) 100%) !important;
-}
-.login-page .login-logo, .login-box .login-logo { display: block !important; margin-bottom: 1.2rem; }
-.login-page .login-logo a, .login-page .login-logo h1 {
-    color: #fff !important; font-weight: 900 !important; font-style: italic; text-transform: uppercase;
-    letter-spacing: -.03em; font-size: 2.3rem;
-}
-.login-page .login-logo img { display: none; }
-.login-page .login-logo::after {
-    content: "Volunteer Club · Админка"; display: block; font-size: .65rem; font-weight: 700; font-style: normal;
-    letter-spacing: .4em; text-transform: uppercase; color: var(--ic-primary); margin-top: .2rem;
+    min-height: 100vh;
 }
 .login-box { width: 400px; max-width: 92vw; margin-top: 0 !important; }
-.login-box .card, .login-card-body {
-    background: rgba(15, 23, 42, .75) !important; border-radius: 24px !important; backdrop-filter: blur(20px);
+.login-box .login-logo { display: block !important; text-align: center; margin-bottom: 1.4rem; }
+.login-box .login-logo h1 { margin: 0; line-height: 1; }
+.login-box .login-logo img {
+    width: 72px; height: 72px; border-radius: 50%;
+    box-shadow: 0 0 0 4px rgba(0, 198, 255, .15), 0 10px 30px rgba(0, 0, 0, .5);
 }
-.login-card-body { padding: 2rem !important; }
-.login-box-msg { color: var(--ic-muted) !important; font-weight: 600; }
-.login-page .btn-primary { width: 100%; padding: .85rem; border-radius: 16px !important; }
-.login-page .input-group .form-control { border-radius: 16px 0 0 16px !important; padding: 1.3rem 1rem; }
-.login-page .input-group-append .input-group-text { border-radius: 0 16px 16px 0 !important; }
+.login-box .login-logo h1::after {
+    content: "Interact"; display: block; margin-top: .9rem; color: #fff;
+    font-size: 2.4rem; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: -.04em;
+}
+.login-box .login-logo::after {
+    content: "Volunteer Club · Админка"; display: block; margin-top: .25rem; color: var(--ic-primary);
+    font-size: .62rem; font-weight: 700; letter-spacing: .4em; text-transform: uppercase;
+}
+.login-box .card { background: rgba(15, 23, 42, .75) !important; border-radius: 24px !important; backdrop-filter: blur(20px); }
+.login-box .card-body { padding: 2rem !important; background: transparent !important; }
+.login-box-msg { color: #fff !important; font-weight: 700; font-size: 1.05rem; }
+.login-box .btn-primary { width: 100%; padding: .85rem; border-radius: 16px !important; }
+.login-box .input-group .form-control { border-radius: 16px 0 0 16px !important; height: 3rem; }
+.login-box .input-group-append .input-group-text { border-radius: 0 16px 16px 0 !important; border-left: 0 !important; }
+
+/* Правки раскладки */
+#jazzy-actions .btn.form-control { height: auto !important; min-height: 2.4rem; padding: .45rem .6rem !important; line-height: 1.25; }
+.card .table td .btn-group { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.card .table td .btn-group > .btn { border-radius: 10px !important; margin: 0 !important; }
+.card .table { table-layout: auto; }
+.card .table td:first-child { word-break: break-word; }
