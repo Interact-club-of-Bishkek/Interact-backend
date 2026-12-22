@@ -18,7 +18,8 @@ def make_user(login, role="volunteer", **extra):
 class AuthTests(TestCase):
     def test_register_and_login(self):
         client = APIClient()
-        resp = client.post("/api/register/", {"login": "newbie", "password": "pass12345"}, format="json")
+        resp = client.post("/api/register/", {"login": "newbie", "password": "pass12345",
+                                               "email": "Newbie@Example.com"}, format="json")
         self.assertEqual(resp.status_code, 201)
         self.assertIn("access", resp.data)
 

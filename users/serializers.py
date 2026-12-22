@@ -5,6 +5,19 @@ from directions.models import VolunteerDirection
 from commands.models import Command
 from commands.serializers import QuestionSerializer
 
+def clean_unique_email(value, instance=None):
+    """Почта нужна для сброса пароля: приводим к нижнему регистру и не даём занять чужую."""
+    value = (value or "").strip().lower()
+    if not value:
+        raise serializers.ValidationError("Укажите email: он нужен для восстановления пароля.")
+    taken = Volunteer.objects.filter(email__iexact=value)
+    if instance is not None:
+        taken = taken.exclude(pk=instance.pk)
+    if taken.exists():
+        raise serializers.ValidationError("Этот email уже привязан к другому аккаунту.")
+    return value
+
+
 # --- Регистрация ---
 class VolunteerRegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
@@ -12,11 +25,15 @@ class VolunteerRegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = Volunteer
         # 🔥 СЮДА НУЖНО ДОБАВИТЬ 'name' и 'phone_number', иначе они отсекаются при регистрации
-        fields = ['login', 'password', 'name', 'phone_number'] 
+        fields = ['login', 'password', 'name', 'phone_number', 'email']
         extra_kwargs = {
             'name': {'required': False},
-            'phone_number': {'required': False}
+            'phone_number': {'required': False},
+            'email': {'required': True, 'allow_blank': False, 'allow_null': False},
         }
+
+    def validate_email(self, value):
+        return clean_unique_email(value)
 
     def create(self, validated_data):
         return Volunteer.objects.create_user(**validated_data)
@@ -86,6 +103,19 @@ class VolunteerSerializer(serializers.ModelSerializer):
             'login',
             'yellow_card_count',
         ]
+
+    def validate_email(self, value):
+        value = (value or "").strip().lower()
+        instance = self.instance
+        if not value:
+            # Пустую почту принимаем только у тех, у кого её и не было, чтобы не ломать
+            # сохранение старых профилей; удалить существующую почту нельзя.
+            if instance is not None and instance.email:
+                raise serializers.ValidationError("Email нельзя удалить: он нужен для восстановления пароля.")
+            return instance.email if instance is not None else None
+        if instance is not None and (instance.email or "").lower() == value:
+            return value
+        return clean_unique_email(value, instance)
 
     def get_image_url(self, obj):
         if obj.image:

@@ -202,20 +202,25 @@
             </div>
             
             <div class="space-y-5">
-                <div>
+                <div class="ob-volunteer-only">
                     <label class="text-xs font-bold text-muted uppercase tracking-widest block mb-2 ml-2">ФИО <span class="text-red-500">*</span></label>
                     <input type="text" id="obName" class="input-smooth" oninput="validateOnboarding()">
                 </div>
-                <div>
+                <div class="ob-volunteer-only">
                     <label class="text-xs font-bold text-muted uppercase tracking-widest block mb-2 ml-2">Телефон <span class="text-red-500">*</span></label>
                     <input type="text" id="obPhone" class="input-smooth" oninput="validateOnboarding()">
                 </div>
                 <div>
+                    <label class="text-xs font-bold text-muted uppercase tracking-widest block mb-2 ml-2">Email <span class="text-red-500">*</span></label>
+                    <input type="email" id="obEmail" class="input-smooth" autocomplete="email" oninput="validateOnboarding()">
+                    <p class="text-[11px] text-muted mt-1 ml-2">Нужен, чтобы восстановить пароль, если вы его забудете.</p>
+                </div>
+                <div class="ob-volunteer-only">
                     <label class="text-xs font-bold text-muted uppercase tracking-widest block mb-2 ml-2">Фото профиля <span class="text-red-500">*</span></label>
                     <input type="file" id="obPhoto" class="input-smooth p-3 text-sm" accept="image/*" onchange="validateOnboarding()">
                 </div>
                 
-                <div class="pt-2 border-t border-soft">
+                <div class="pt-2 border-t border-soft ob-volunteer-only">
                     <label class="text-xs font-bold text-muted uppercase tracking-widest block mb-3 ml-2">Выберите направления (<span id="obPrefCounter">0</span>) <span class="text-red-500">*</span></label>
                     <div id="obPrefOptions" class="flex flex-wrap gap-3"></div>
                 </div>
@@ -1459,6 +1464,7 @@
             }
         }
         
+        let obEmailOnly = false; // true: окно просит только email (для не-волонтёров)
         let obPreferredDirs = null; // Храним одно выбранное направление (число или null)
         
         function checkOnboarding(user, prefData) {
@@ -1469,6 +1475,17 @@
             
             const modal = document.getElementById('onboardingModal');
         
+            const hasEmail = Boolean(user.email && user.email.trim() !== "");
+            // Для не-волонтёров окно показываем только если нет почты, и только с полем email
+            document.querySelectorAll('#onboardingModal .ob-volunteer-only').forEach(el => el.classList.toggle('hidden', !isVolunteer));
+            obEmailOnly = !isVolunteer;
+            if (!isVolunteer && !hasEmail) {
+                modal.classList.add('open');
+                document.body.style.overflow = 'hidden';
+                document.getElementById('obEmail').value = "";
+                validateOnboarding();
+                return;
+            }
             if (!isVolunteer) {
                 modal.classList.remove('open');
                 document.body.style.overflow = '';
@@ -1484,12 +1501,13 @@
                             (user.direction && user.direction.length > 0); 
         
             // Если что-то не заполнено — показываем окно
-            if (!hasName || !hasPhone || !hasPhoto || !hasPrefs) {
+            if (!hasName || !hasPhone || !hasEmail || !hasPhoto || !hasPrefs) {
                 modal.classList.add('open');
                 document.body.style.overflow = 'hidden';
         
                 document.getElementById('obName').value = user.name || "";
                 document.getElementById('obPhone').value = user.phone_number || "";
+                document.getElementById('obEmail').value = user.email || "";
                 
                 // Берем первое попавшееся направление как текущее выбранное
                 const existingPrefs = (prefData.preferred && prefData.preferred.length > 0) 
@@ -1539,9 +1557,10 @@
             const photoFile = document.getElementById('obPhoto').files.length > 0;
             const photoOk = hasExistingPhoto || photoFile;
             const dirOk = obPreferredDirs !== null; // Обязательно должно быть выбрано 1 направление
+            const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(document.getElementById('obEmail').value.trim());
         
             const btn = document.getElementById('saveOnboardingBtn');
-            if (name && phone && photoOk && dirOk) {
+            if (emailOk && (obEmailOnly || (name && phone && photoOk && dirOk))) {
                 btn.disabled = false;
                 btn.classList.remove('opacity-50', 'cursor-not-allowed');
             } else {
@@ -1558,21 +1577,28 @@
         
             try {
                 const formData = new FormData();
-                formData.append('name', document.getElementById('obName').value);
-                formData.append('phone_number', document.getElementById('obPhone').value);
-                
-                const fileInput = document.getElementById('obPhoto');
-                if (fileInput.files.length > 0) formData.append('image', fileInput.files[0]);
-        
-                // Передаем выбранное единственное направление
-                if (obPreferredDirs !== null) {
-                    formData.append('direction', obPreferredDirs);
+                formData.append('email', document.getElementById('obEmail').value.trim());
+                if (!obEmailOnly) {
+                    formData.append('name', document.getElementById('obName').value);
+                    formData.append('phone_number', document.getElementById('obPhone').value);
+
+                    const fileInput = document.getElementById('obPhoto');
+                    if (fileInput.files.length > 0) formData.append('image', fileInput.files[0]);
+
+                    // Передаем выбранное единственное направление
+                    if (obPreferredDirs !== null) {
+                        formData.append('direction', obPreferredDirs);
+                    }
                 }
         
                 const profRes = await apiFetch('/api/profile/', { method: 'PATCH', body: formData });
-                if (!profRes.ok) throw new Error("Ошибка обновления профиля");
+                if (!profRes.ok) {
+                    let msg = "Ошибка обновления профиля";
+                    try { const err = await profRes.json(); const first = Object.values(err)[0]; msg = Array.isArray(first) ? first[0] : (err.detail || msg); } catch (_) {}
+                    throw new Error(msg);
+                }
         
-                try {
+                if (!obEmailOnly) try {
                     await apiFetch('/api/preferences/', { 
                         method: 'POST', 
                         headers: { 'Content-Type': 'application/json' }, 
@@ -1587,7 +1613,7 @@
                 init();
         
             } catch (e) {
-                showToast("Ошибка при сохранении", "error");
+                showToast(e.message || "Ошибка при сохранении", "error");
                 btn.innerHTML = originalText;
                 btn.disabled = false;
             }
