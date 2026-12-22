@@ -165,6 +165,35 @@ class AIChatTests(TestCase):
         self.assertEqual(resp.status_code, 500)
         self.assertNotIn("secret", str(resp.data))
 
+    def test_not_configured(self):
+        with mock.patch.dict("os.environ", {"AI_API_KEY": ""}), self.assertLogs("users.views", level="WARNING"):
+            resp = APIClient().post("/api/chat/", {"message": "Привет", "session_id": "s1"}, format="json")
+        self.assertEqual(resp.status_code, 503)
+
+    def test_answer_from_model(self):
+        fake = mock.Mock(status_code=200)
+        fake.json.return_value = {"choices": [{"message": {"content": "Привет! 😊"}}]}
+        with mock.patch.dict("os.environ", {"AI_API_KEY": "k", "AI_MODEL": "m"}), \
+                mock.patch("users.views._load_rules_documents", return_value=[]), \
+                mock.patch("users.ai_client.requests.post", return_value=fake) as post:
+            resp = APIClient().post("/api/chat/", {"message": "Кто президент?", "session_id": "s1"}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(resp.data["answer"], "Привет! 😊")
+        body = post.call_args.kwargs["json"]
+        self.assertEqual(body["model"], "m")
+        self.assertIn("Кто президент?", body["messages"][1]["content"])
+        self.assertTrue(post.call_args.args[0].endswith("/chat/completions"))
+
+    def test_service_error_is_hidden(self):
+        fake = mock.Mock(status_code=429, text="rate limited")
+        with mock.patch.dict("os.environ", {"AI_API_KEY": "k"}), \
+                mock.patch("users.views._load_rules_documents", return_value=[]), \
+                mock.patch("users.ai_client.requests.post", return_value=fake), \
+                self.assertLogs("users.views", level="ERROR"):
+            resp = APIClient().post("/api/chat/", {"message": "Привет", "session_id": "s1"}, format="json")
+        self.assertEqual(resp.status_code, 500)
+        self.assertNotIn("rate", str(resp.data))
+
     def test_throttled(self):
         with mock.patch.object(AIChatThrottle, "THROTTLE_RATES", {"ai_chat": "2/hour"}):
             client = APIClient()

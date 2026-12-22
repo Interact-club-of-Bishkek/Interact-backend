@@ -34,10 +34,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 # 🔥 ИСПРАВЛЕНИЕ: Оставляем только нужный импорт Document
 from langchain_core.documents import Document
-from langchain.prompts import PromptTemplate
 from langchain_community.document_loaders import PyPDFLoader
-from langchain_groq import ChatGroq
-from langchain.chains.question_answering import load_qa_chain
+from . import ai_client
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -1216,46 +1214,34 @@ def ai_pdf_chat(request):
 
         loaded_docs.append(Document(page_content=team_info, metadata={"source": "db_team"}))
 
-        groq_api_key = os.environ.get("GROQ_API_KEY")
-        llm = ChatGroq(
-            api_key=groq_api_key,
-            model_name="llama-3.1-8b-instant", 
-            temperature=0.3,
-            base_url="https://icy-dust-9f56.mamadalievmaruf740.workers.dev"
-        )
+        system_prompt = """Ты — дружелюбный и современный ИИ-помощник Interact Club of Bishkek.
+Опираясь на предоставленный контекст, ответь на вопрос пользователя.
 
-        prompt_template = """Ты — дружелюбный и современный ИИ-помощник Interact Club of Bishkek.
-        Опираясь на предоставленный контекст, ответь на вопрос пользователя.
+ТВОИ СТРОГИЕ ПРАВИЛА:
+1. КРАСОТА: Отвечай красиво и структурированно. Используй абзацы, списки и эмодзи. 🌟
+2. О КЛУБЕ И ПРАВИЛАХ: Используй данные из документа с правилами клуба.
+3. ПРОЕКТЫ: Если спрашивают про дела или мероприятия, бери данные из "АКТУАЛЬНЫЕ ПРОЕКТЫ".
+4. КОМАНДА: Если спрашивают "кто президент", "кто в команде", "кто лидеры", используй раздел "КОМАНДА И РУКОВОДСТВО КЛУБА".
+5. ССЫЛКИ: Выводи ссылки на проекты ровно в том виде (Markdown), в котором они даны в контексте.
+6. ЕСЛИ НЕ ЗНАЕШЬ — ЧЕСТНО СКАЖИ, ЧТО НЕ ЗНАЕШЬ. НЕ ВЫДУМЫВАЙ ИНФОРМАЦИЮ.
+7. ЯЗЫК: Отвечай на том же языке, на котором задан вопрос (русский, кыргызский или английский).
+8. ЭМОЦИИ: Будь дружелюбным, позитивным и вдохновляющим. 😊✨
+9. Информация о нас и нашей команде: https://interact-club.kg/about/
+10. Проекты: https://interact-club.kg/projects/
+11. Для спонсорства: https://interact-club.kg/sponsorship/
+12. Чтобы стать нашим волонтёром: https://interact-club.kg/volunteer/
+13. Не используй HTML-теги, только обычный текст и Markdown."""
 
-        ТВОИ СТРОГИЕ ПРАВИЛА:
-        1. КРАСОТА: Отвечай очень красиво и структурированно. Используй абзацы, списки и много эмодзи. 🌟
-        2. О КЛУБЕ И ПРАВИЛАХ: Используй данные из PDF-файла.
-        3. ПРОЕКТЫ: Если спрашивают про дела или мероприятия, бери данные из "АКТУАЛЬНЫЕ ПРОЕКТЫ".
-        4. КОМАНДА: Если спрашивают "кто президент", "кто в команде", "кто лидеры", используй раздел "КОМАНДА И РУКОВОДСТВО КЛУБА".
-        5. ССЫЛКИ: Выводи ссылки на проекты ровно в том виде (Markdown), в котором они даны в контексте.
-        6. ЕСЛИ НЕ ЗНАЕШЬ — ЧЕСТНО СКАЖИ, ЧТО НЕ ЗНАЕШЬ. НЕ ВЫДУМЫВАЙ ИНФОРМАЦИЮ.
-        7. ЯЗЫК: Отвечай на том же языке, на котором задан вопрос (русский или английский).
-        8. ЭМОЦИИ: Будь максимально дружелюбным, позитивным и вдохновляющим. Добавляй эмодзи, чтобы сделать ответ живым и теплым. 😊✨
-        9. Информация о нас и нашей команде по ссылке https://interact-club.kg/about/
-        10. Проекты находятся по ссылке https://interact-club.kg/projects/
-        11. Для спонсортсва страница https://interact-club.kg/sponsorship/
-        12. Для того чтобы стать нашим волонтером, страница https://interact-club.kg/volunteer/
-
-        Контекст:
-        {context}
-
-        Вопрос: {question}
-        Красивый ответ:"""
-
-        PROMPT = PromptTemplate(template=prompt_template, input_variables=["context", "question"])
-        
-        chain = load_qa_chain(llm, chain_type="stuff", prompt=PROMPT)
-        result = chain.invoke({"input_documents": loaded_docs, "question": user_text})
-        answer = result["output_text"]
+        context = "\n\n".join(doc.page_content for doc in loaded_docs)
+        user_prompt = f"Контекст:\n{context}\n\nВопрос: {user_text}"
+        answer = ai_client.ask(system_prompt, user_prompt)
 
         ChatMessage.objects.create(session=session, sender='ai', text=answer)
         return Response({"answer": answer})
 
+    except ai_client.AINotConfigured:
+        logger.warning("AI chat: не задан AI_API_KEY")
+        return Response({"error": "ИИ-помощник пока не настроен. Попробуйте позже."}, status=503)
     except Exception:
         logger.exception("AI chat failed")
         return Response({"error": "Не удалось получить ответ. Попробуйте позже."}, status=500)

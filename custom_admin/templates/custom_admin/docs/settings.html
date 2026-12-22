@@ -27,6 +27,6 @@
   <li>пять последних актуальных проектов;</li>
   <li>состав команды из админки.</li>
 </ul>
-<p>Работает через сервис Groq по ключу <code>GROQ_API_KEY</code> в <code>.env</code>. С одного адреса можно отправить не больше 30 сообщений в час (настройка <code>AI_CHAT_RATE</code>).</p>
+<p>Работает через Mistral AI (бесплатный план Experiment) по ключу <code>AI_API_KEY</code> в <code>.env</code>. Модель задаётся в <code>AI_MODEL</code> (по умолчанию <code>mistral-small-latest</code>). Можно перейти на любой сервис, совместимый с OpenAI API: поменяйте <code>AI_API_BASE</code>, <code>AI_MODEL</code> и <code>AI_API_KEY</code> и перезапустите бэкенд. С одного адреса можно отправить не больше 30 сообщений в час (настройка <code>AI_CHAT_RATE</code>).</p>
 <p>Переписки видны в <a href="/admin/users/chatsession/">Сессиях чата</a>: по ним видно, о чём спрашивают посетители и где помощник ошибается.</p>
 <p>Чтобы обновить правила, замените <code>rules.pdf</code> в репозитории и обновите сайт.</p>
