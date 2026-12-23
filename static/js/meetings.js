@@ -157,6 +157,7 @@
         const card = el('article', 'mt-card');
         const people = el('div', 'mt-people');
         people.hidden = true;
+        people.tabIndex = 0; // столбцы листаются вбок, в том числе с клавиатуры
         const counts = el('p', 'mt-counts',
             el('span', 'mt-ok', `Будут: ${meeting.going}`),
             el('span', 'mt-bad', `Не будут: ${meeting.not_going}`),
@@ -287,7 +288,10 @@
         .mt-field { display: block; margin-top: 12px; } .mt-field span { display: block; margin-bottom: 4px; font-size: 13px; opacity: .8; }
         .mt-form { max-width: 560px; } .mt-form .mt-btn { width: 100%; margin-top: 16px; }
         .mt-counts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-weight: 700; }
-        .mt-direction { margin-top: 20px; padding-top: 16px; border-top: 2px solid rgba(128,140,160,.45); }
+        .mt-people { display: flex; align-items: flex-start; gap: 12px; margin-top: 16px; padding-bottom: 8px; overflow-x: auto; }
+        .mt-people[hidden] { display: none; }
+        .mt-direction { box-sizing: border-box; flex: 1 0 210px; max-width: 320px; padding: 14px; border: 1px solid rgba(128,140,160,.35); border-radius: 14px; }
+        .mt-card:has(.mt-people:not([hidden])) { grid-column: 1 / -1; }
         .mt-people h4 { margin: 0; font-size: 18px; font-weight: 800; }
         .mt-people section { margin-top: 12px; } .mt-people h5 { margin: 0 0 4px; font-size: 15px; font-weight: 800; }
         .mt-people ul { margin: 0; padding: 0; list-style: none; } .mt-people li { padding: 8px 0; border-top: 1px solid rgba(128,140,160,.25); }
