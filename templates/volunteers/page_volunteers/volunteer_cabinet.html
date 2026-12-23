@@ -867,7 +867,7 @@
                 cancelConfirm: "Вы уверены, что хотите отменить этот отчет?", cancelSuccess: "Удалено",
                 prefTitle: "Выбор направлений", prefDesc: "Выберите ровно 4 направления:",
                 prefMax: "Лимит: 4 направления", prefSave: "Сохранить",
-                prefSavedToast: "Сохранено!", closedMsg: "Прием отчетов закрыт. Ожидайте.",
+                prefSavedToast: "Сохранено!", closedMsg: "Прием отчетов закрыт. Ожидайте.", deadlineMsg: "Отчёты принимаются до",
                 navStats: "Статистика", statsSub: "Аналитика", statsTitle: "Моя Статистика", statCompleted: "Выполнено заданий", statPending: "Отчетов в ожидании", statEarned: "Всего баллов",
             },
             en: {
@@ -895,7 +895,7 @@
                 cancelConfirm: "Confirm report deletion.", cancelSuccess: "Deleted",
                 prefTitle: "Directions", prefDesc: "Select 4 directions:",
                 prefMax: "Limit: 4 directions", prefSave: "Save",
-                prefSavedToast: "Saved!", closedMsg: "System locked. Standby.",
+                prefSavedToast: "Saved!", closedMsg: "System locked. Standby.", deadlineMsg: "Reports are accepted until",
                 navStats: "Statistics", statsSub: "Analytics", statsTitle: "My Statistics", statCompleted: "Completed Tasks", statPending: "Pending Reports", statEarned: "Total Points Earned",
             }
         };
@@ -1680,6 +1680,17 @@
                     }
                 } catch(e) { console.log("Sponsors endpoint not ready"); }
 
+                if (disc.is_points_submission_open !== false && disc.points_submission_deadline) {
+                    const fc = document.getElementById('reportFormContainer');
+                    const m = String(disc.points_submission_deadline).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
+                    if (fc && m && !document.getElementById('reportDeadlineNote')) {
+                        const note = document.createElement('div');
+                        note.id = 'reportDeadlineNote';
+                        note.className = 'mb-4 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-sm font-bold flex items-center gap-2';
+                        note.innerHTML = `<i class="fas fa-clock"></i> ${t.deadlineMsg} ${m[3]}.${m[2]}.${m[1]} ${m[4]}`;
+                        fc.prepend(note);
+                    }
+                }
                 if (disc.is_points_submission_open === false) {
                     const formContainer = document.getElementById('reportFormContainer');
                     if (formContainer) {

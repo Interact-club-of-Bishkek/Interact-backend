@@ -70,6 +70,9 @@ def toggle_settings(request):
     elif setting_type == 'direction': settings.is_direction_selection_open = value
     elif setting_type == 'points': settings.is_points_submission_open = value
     settings.save()
+    if setting_type == 'points':
+        from points_window.services import clear_past_deadlines
+        clear_past_deadlines(settings)
     
     return JsonResponse({"status": "success"})
 
@@ -97,6 +100,10 @@ def handle_submission(request):
     sub_id = data.get('id')
     action = data.get('action')
     
+    from points_window.services import REVIEW_CLOSED_MSG, review_blocked_for
+    if review_blocked_for(request.user):
+        return JsonResponse({"error": REVIEW_CLOSED_MSG}, status=403)
+
     submission = get_object_or_404(ActivitySubmission, id=sub_id)
     if action == 'approve':
         submission.status = 'approved'

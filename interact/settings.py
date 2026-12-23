@@ -83,6 +83,7 @@ INSTALLED_APPS = [
     'notifications',
     'stats',
     'meetings',
+    'points_window',
 ]
 
 SITE_ID = 1

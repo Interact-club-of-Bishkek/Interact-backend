@@ -195,6 +195,15 @@
                 </div>
                 <p class="text-xs text-gray-500 mt-6 leading-relaxed">Изменения действуют сразу. Те же переключатели есть в админке в разделе «Настройки системы».</p>
             </div>
+
+            <div class="glass-card p-5 md:p-8 max-w-2xl mt-6">
+                <h3 class="text-sm font-black uppercase tracking-widest text-gray-400 mb-2">Баллы: сроки</h3>
+                <p class="text-xs text-gray-500 mb-6 leading-relaxed">В указанное время (по Бишкеку) переключатель выключится сам. Оставьте дату пустой, чтобы закрывать вручную.</p>
+                <div id="pointsWindow" class="flex flex-col gap-4">
+                    <div class="text-center py-6 text-gray-500"><i class="fas fa-circle-notch fa-spin text-xl"></i></div>
+                </div>
+                <p class="text-xs text-gray-500 mt-6 leading-relaxed">Когда проверка закрыта, кураторы и тимлиды не могут принимать и отклонять отчёты. Президент и администраторы могут всегда. В админке это раздел «Сроки баллов».</p>
+            </div>
         </section>
     </main>
 
@@ -817,13 +826,84 @@
                 const res = await authFetch('/api/president/settings/', { headers: authJson() });
                 if (res.status === 401) { logout(); return; }
                 if (res.status === 403) { showToast('Нет прав: раздел для президента и администраторов', 'error'); return; }
-                renderSettings((await res.json()).settings);
+                const data = await res.json();
+                renderSettings(data.settings);
+                renderPointsWindow(data.points);
             } catch (e) {
                 showToast('Не удалось загрузить настройки', 'error');
             }
         }
 
+        // ISO с часовым поясом -> значение для <input type="datetime-local"> по времени Бишкека
+        function toLocalInput(iso) {
+            if (!iso) return '';
+            const m = String(iso).match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
+            return m ? m[1] : '';
+        }
+
+        function fmtDeadline(iso) {
+            const v = toLocalInput(iso);
+            if (!v) return 'без дедлайна';
+            const [d, t] = v.split('T'); const [y, mo, da] = d.split('-');
+            return `до ${da}.${mo}.${y} ${t}`;
+        }
+
+        function pointsRow(title, toggleKey, open, deadlineKey, deadline) {
+            return `
+                <div class="p-4 rounded-2xl bg-white/[0.03] border border-white/10">
+                    <label class="flex items-center justify-between gap-4 cursor-pointer">
+                        <div>
+                            <div class="font-bold text-white text-sm">${title}</div>
+                            <div class="text-[11px] font-black uppercase tracking-widest ${open ? 'text-green-400' : 'text-red-400'}">${open ? 'Открыто · ' + fmtDeadline(deadline) : 'Закрыто'}</div>
+                        </div>
+                        <input type="checkbox" class="sr-only peer" ${open ? 'checked' : ''} onchange="savePoints({'${toggleKey}': this.checked}, this.checked ? 'Открыто' : 'Закрыто')">
+                        <div class="relative shrink-0 w-12 h-7 rounded-full bg-white/10 peer-checked:bg-cyan-500 transition after:content-[''] after:absolute after:top-1 after:left-1 after:w-5 after:h-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5"></div>
+                    </label>
+                    <div class="flex flex-wrap items-center gap-2 mt-3">
+                        <span class="text-[11px] font-bold uppercase tracking-widest text-gray-500">Дедлайн</span>
+                        <input type="datetime-local" id="dl-${deadlineKey}" value="${toLocalInput(deadline)}" class="bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-cyan-400 [color-scheme:dark]">
+                        <button onclick="saveDeadline('${deadlineKey}')" class="px-3 py-2 rounded-xl bg-cyan-500/15 text-cyan-300 text-xs font-black uppercase hover:bg-cyan-500/25 transition">Сохранить</button>
+                        ${deadline ? `<button onclick="clearDeadline('${deadlineKey}')" class="px-3 py-2 rounded-xl bg-white/5 text-gray-400 text-xs font-black uppercase hover:text-red-400 transition">Убрать</button>` : ''}
+                    </div>
+                </div>`;
+        }
+
+        function renderPointsWindow(p) {
+            if (!p) return;
+            document.getElementById('pointsWindow').innerHTML =
+                pointsRow('Отправка отчётов волонтёрами', 'is_points_submission_open', p.is_points_submission_open, 'points_submission_deadline', p.points_submission_deadline) +
+                pointsRow('Приём баллов кураторами', 'is_points_review_open', p.is_points_review_open, 'points_review_deadline', p.points_review_deadline);
+        }
+
+        async function savePoints(body, okMsg) {
+            try {
+                const res = await authFetch('/api/president/settings/', {
+                    method: 'PATCH', headers: authJson(), body: JSON.stringify(body)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) { showToast(esc(data.error || 'Не удалось сохранить'), 'error'); loadSettings(); return; }
+                renderSettings(data.settings);
+                renderPointsWindow(data.points);
+                showToast(okMsg);
+            } catch (e) {
+                showToast('Нет связи с сервером', 'error');
+                loadSettings();
+            }
+        }
+
+        function saveDeadline(key) {
+            const v = document.getElementById('dl-' + key).value;
+            if (!v) { showToast('Выберите дату и время', 'error'); return; }
+            savePoints({ [key]: v }, 'Дедлайн сохранён');
+        }
+
+        function clearDeadline(key) {
+            savePoints({ [key]: null }, 'Дедлайн убран');
+        }
+
         function renderSettings(items) {
+            // Отправку отчётов показываем в блоке «Баллы: сроки» вместе с дедлайном
+            items = items.filter(s => s.key !== 'is_points_submission_open');
             document.getElementById('settingsList').innerHTML = items.map(s => `
                 <label class="flex items-center justify-between gap-4 p-4 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer hover:border-primary/50 transition">
                     <div>
@@ -843,6 +923,7 @@
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) { showToast(esc(data.error || 'Не удалось сохранить'), 'error'); loadSettings(); return; }
                 renderSettings(data.settings);
+                renderPointsWindow(data.points);
                 showToast(value ? 'Включено' : 'Выключено');
             } catch (e) {
                 showToast('Нет связи с сервером', 'error');

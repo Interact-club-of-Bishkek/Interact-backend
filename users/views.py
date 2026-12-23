@@ -45,6 +45,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
 from interact.permissions import is_management, is_submission_reviewer
+from points_window.services import REVIEW_CLOSED_MSG, as_dict, review_blocked_for
 from notifications.services import notify_points_awarded
 
 from projects.models import Project, TeamMember
@@ -218,6 +219,11 @@ class VolunteerActivityViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        if is_submission_reviewer(request.user) and instance.volunteer_id != request.user.id \
+                and {'status', 'points_awarded'} & set(request.data.keys()) \
+                and review_blocked_for(request.user):
+            return Response({"error": REVIEW_CLOSED_MSG}, status=status.HTTP_403_FORBIDDEN)
+
         kwargs['partial'] = True
         return super().update(request, *args, **kwargs)
 
@@ -318,7 +324,7 @@ class DiscoveryListView(APIView):
             # В CommandSerializer убедись, что поле members добавлено!
             "my_commands": CommandSerializer(user_commands, many=True).data, 
             "available_tasks": ActivityTaskSerializer(ActivityTask.objects.all(), many=True).data,
-            "is_points_submission_open": settings.is_points_submission_open 
+            **as_dict(settings),
         })
 
 # ---------------- ПАНЕЛЬ КУРАТОРА ----------------
@@ -349,12 +355,19 @@ class CuratorSubmissionViewSet(viewsets.ModelViewSet):
             is_team_leader | is_direction_curator | is_overseer
         ).distinct().order_by('-created_at')
 
+    def update(self, request, *args, **kwargs):
+        if review_blocked_for(request.user):
+            return Response({"error": REVIEW_CLOSED_MSG}, status=status.HTTP_403_FORBIDDEN)
+        return super().update(request, *args, **kwargs)
+
     def perform_update(self, serializer):
         serializer.save()
 
     # 🔥 ДОБАВЛЕНО: Метод для принятия всех своих ожидающих заявок
     @action(detail=False, methods=['post'], url_path='approve_all')
     def approve_all(self, request):
+        if review_blocked_for(request.user):
+            return Response({"error": REVIEW_CLOSED_MSG}, status=status.HTTP_403_FORBIDDEN)
         # Безопасно получаем ID только тех заявок, которые доступны текущему пользователю
         pending_ids = list(self.get_queryset().filter(status='pending').values_list('id', flat=True))
         count = len(pending_ids)
@@ -1152,7 +1165,7 @@ def get_app_settings(request):
     return Response({
         "is_registration_open": settings.is_registration_open,
         "is_direction_selection_open": settings.is_direction_selection_open,
-        "is_points_submission_open": settings.is_points_submission_open 
+        **as_dict(settings),
     })
 
 AI_CHAT_MAX_MESSAGE_LENGTH = 2000

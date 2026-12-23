@@ -11,6 +11,12 @@ from rest_framework.views import APIView
 
 from interact.permissions import IsManagement
 
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+
+from points_window.models import PointsWindow
+from points_window.services import as_dict, clear_past_deadlines
+
 from .models import AppSettings, Volunteer
 
 # Рубильники, которые можно переключать из кабинета президента
@@ -29,6 +35,27 @@ def _can_manage_protected(user):
     return user.is_superuser or getattr(user, "role", "") == "admin"
 
 
+# Сроки баллов (points_window): ключ API -> поле PointsWindow
+WINDOW_DEADLINES = {
+    "points_submission_deadline": "submission_deadline",
+    "points_review_deadline": "review_deadline",
+}
+
+
+def _parse_deadline(value):
+    """'2026-12-31T18:00' (время Бишкека) или ISO со смещением; пусто/None — без дедлайна."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str):
+        raise ValueError
+    dt = parse_datetime(value)
+    if dt is None:
+        raise ValueError
+    if timezone.is_naive(dt):
+        dt = timezone.make_aware(dt)
+    return dt
+
+
 class PresidentSettingsView(APIView):
     permission_classes = [IsManagement]
 
@@ -37,7 +64,8 @@ class PresidentSettingsView(APIView):
             "settings": [
                 {"key": key, "label": label, "value": getattr(settings, key)}
                 for key, label in SETTINGS_FIELDS.items()
-            ]
+            ],
+            "points": as_dict(settings),
         }
 
     def get(self, request):
@@ -45,8 +73,23 @@ class PresidentSettingsView(APIView):
 
     def patch(self, request):
         settings = AppSettings.get_settings()
-        changed = []
+        window = PointsWindow.get()
+        changed, window_changed = [], []
         for key, value in request.data.items():
+            if key in WINDOW_DEADLINES:
+                try:
+                    dt = _parse_deadline(value)
+                except ValueError:
+                    return Response({"error": "Неверная дата дедлайна"}, status=status.HTTP_400_BAD_REQUEST)
+                setattr(window, WINDOW_DEADLINES[key], dt)
+                window_changed.append(WINDOW_DEADLINES[key])
+                continue
+            if key == "is_points_review_open":
+                if not isinstance(value, bool):
+                    return Response({"error": f"{key}: нужно true или false"}, status=status.HTTP_400_BAD_REQUEST)
+                window.is_review_open = value
+                window_changed.append("is_review_open")
+                continue
             if key not in SETTINGS_FIELDS:
                 return Response({"error": f"Неизвестная настройка: {key}"}, status=status.HTTP_400_BAD_REQUEST)
             if not isinstance(value, bool):
@@ -55,6 +98,13 @@ class PresidentSettingsView(APIView):
             changed.append(key)
         if changed:
             settings.save(update_fields=changed)
+        if window_changed:
+            window.save(update_fields=window_changed)
+        # Включили вручную при уже прошедшем дедлайне — старый дедлайн убираем
+        reopened = ("is_points_submission_open" in changed and settings.is_points_submission_open) \
+            or ("is_review_open" in window_changed and window.is_review_open)
+        if reopened:
+            window = clear_past_deadlines(settings, window)
         return Response(self._payload(settings))
 
 

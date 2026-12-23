@@ -666,6 +666,11 @@
             ]);
 
             state.submissions = Array.isArray(sub) ? sub : (sub.results || []);
+            try {
+                const st = await fetch('/api/settings/').then(r => r.ok ? r.json() : {});
+                state.reviewOpen = st.is_points_review_open !== false;
+                state.reviewDeadline = st.points_review_deadline || null;
+            } catch (e) { state.reviewOpen = true; state.reviewDeadline = null; }
             state.volunteers = Array.isArray(vol) ? vol : (vol.results || []);
             state.commands = Array.isArray(cmd) ? cmd : (cmd.results || []);
             state.apps = Array.isArray(app) ? app : (app.results || []);
@@ -1595,7 +1600,7 @@
             body.points_awarded = pointsInput ? parseFloat(pointsInput.value) : defaultPoints;
             if (isNaN(body.points_awarded)) return showToast("⚠️ Ошибка в баллах", "error");
         }
-        authFetch(`${API.submissions}${id}/`, { method: 'PATCH', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(res => { if (res.ok) { showToast('Успешно обновлено'); loadAllData(); } else { showToast('Ошибка при обновлении', 'error'); } });
+        authFetch(`${API.submissions}${id}/`, { method: 'PATCH', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async res => { if (res.ok) { showToast('Успешно обновлено'); loadAllData(); } else { const d = await res.json().catch(() => ({})); showToast(d.error || 'Ошибка при обновлении', 'error'); if (res.status === 403) loadAllData(); } });
     }
 
     // 🔥 ОБНОВЛЕНО: Функция для массового принятия заявок со стороны клиента
@@ -1610,17 +1615,35 @@
                 showToast('✅ Все заявки успешно приняты!');
                 loadAllData();
             } else {
-                showToast('Ошибка при принятии', 'error');
+                const d = await res.json().catch(() => ({}));
+                showToast(d.error || 'Ошибка при принятии', 'error');
             }
         } catch(e) { showToast('Ошибка сети', 'error'); }
+    }
+
+    function fmtReviewDeadline(iso) {
+        const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
+        return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}` : '';
+    }
+
+    // Плашка о сроках проверки баллов
+    function reviewBanner() {
+        if (state.reviewOpen === false) {
+            return `<div class="col-span-full p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm font-bold flex items-center gap-3"><i class="fas fa-lock"></i>Приём баллов закрыт президентом. Принимать и отклонять отчёты сейчас нельзя.</div>`;
+        }
+        if (state.reviewDeadline) {
+            return `<div class="col-span-full p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-sm font-bold flex items-center gap-3"><i class="fas fa-clock"></i>Принять баллы нужно до ${fmtReviewDeadline(state.reviewDeadline)} (время Бишкека). После этого приём закроется.</div>`;
+        }
+        return '';
     }
 
     function renderSubmissions() {
         const container = document.getElementById('secReq'); if (!container) return;
         const pending = state.submissions.filter(s => s.status === 'pending');
-        if (pending.length === 0) return container.innerHTML = `<div class="col-span-full py-20 text-center text-gray-600 font-black uppercase text-xs italic tracking-widest">Нет новых заявок</div>`;
+        const banner = reviewBanner();
+        if (pending.length === 0) return container.innerHTML = banner + `<div class="col-span-full py-20 text-center text-gray-600 font-black uppercase text-xs italic tracking-widest">Нет новых заявок</div>`;
         
-        container.innerHTML = pending.map(s => {
+        container.innerHTML = banner + pending.map(s => {
             const isFlex = s.task_details?.is_flexible, contextName = s.task_details?.command_name || s.task_details?.direction_name || 'Задача', qty = parseInt(s.quantity) || 1;
             const displayPoints = s.points_awarded !== null && s.points_awarded !== undefined ? parseFloat(parseFloat(s.points_awarded).toFixed(1)) : parseFloat(((parseFloat(s.task_details?.points) || 0) * qty).toFixed(1));
             const qtyBadge = qty > 1 ? `<span class="ml-2 px-1.5 py-0.5 bg-primary/20 text-primary text-[10px] rounded-md font-bold">x${qty} шт.</span>` : '';

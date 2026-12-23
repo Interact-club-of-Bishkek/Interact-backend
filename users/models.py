@@ -58,6 +58,9 @@ class AppSettings(models.Model):
     @classmethod
     def get_settings(cls):
         obj, created = cls.objects.get_or_create(pk=1)
+        # Если наступил дедлайн отправки отчётов — закрываем её
+        from points_window.services import apply_deadlines
+        apply_deadlines(obj)
         return obj
 
     def __str__(self):

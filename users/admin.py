@@ -2,14 +2,15 @@ from logs.audit import audited_update
 from notifications.services import notify_points_awarded
 from django.db.models import Q, TextField
 from django.db.models.functions import Cast
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.utils.html import format_html
 from django.urls import reverse
 from .models import (
     ChatSession, ChatMessage, RecruitmentQuestion, Volunteer, 
     ActivityTask, ActivitySubmission,
     Attendance, YellowCard, AppSettings, MiniTeam, MiniTeamMembership, SponsorTask,
-    Recruitment, RecruitmentApplication, RecruitmentAttachment
+    Recruitment, RecruitmentApplication, RecruitmentAttachment, recalc_points_for
 )
 
 from django.utils.safestring import mark_safe
@@ -37,6 +38,12 @@ class AppSettingsAdmin(admin.ModelAdmin):
         'is_points_submission_open',
         'is_modal_menu_open' # <-- Добавлено новое поле
     )
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if "is_points_submission_open" in form.changed_data:
+            from points_window.services import clear_past_deadlines
+            clear_past_deadlines(obj)
 
     def has_add_permission(self, request):
         if self.model.objects.exists():
@@ -230,16 +237,37 @@ class ActivitySubmissionAdmin(admin.ModelAdmin):
             colors.get(obj.status, '#666'), obj.get_status_display()
         )
 
+    def _review_closed(self, request):
+        from points_window.services import REVIEW_CLOSED_MSG, review_blocked_for
+        if review_blocked_for(request.user):
+            self.message_user(request, REVIEW_CLOSED_MSG, level=messages.ERROR)
+            return True
+        return False
+
+    def save_model(self, request, obj, form, change):
+        if change and {"status", "points_awarded"} & set(form.changed_data):
+            from points_window.services import REVIEW_CLOSED_MSG, review_blocked_for
+            if review_blocked_for(request.user):
+                raise PermissionDenied(REVIEW_CLOSED_MSG)
+        super().save_model(request, obj, form, change)
+
     @admin.action(description="✅ Одобрить")
     def approve_selected(self, request, queryset):
+        if self._review_closed(request):
+            return
         ids = list(queryset.filter(status='pending').values_list('pk', flat=True))
         approved = ActivitySubmission.objects.filter(pk__in=ids)
-        approved.update(status='approved')
+        volunteer_ids = set(approved.values_list('volunteer_id', flat=True))
+        audited_update(approved, status='approved')
+        # update() не вызывает save(), поэтому баллы пересчитываем сами
+        recalc_points_for(volunteer_ids)
         notify_points_awarded(approved.select_related('task'))
 
     @admin.action(description="❌ Отклонить")
     def reject_selected(self, request, queryset):
-        queryset.filter(status='pending').update(status='rejected')
+        if self._review_closed(request):
+            return
+        audited_update(queryset.filter(status='pending'), status='rejected')
 
 
 @admin.register(ActivityTask)
