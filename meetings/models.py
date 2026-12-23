@@ -1,8 +1,8 @@
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.db import models
-from django.db.models import Q
 from django.utils import timezone
+
+from notifications.services import club_members
 
 
 class Meeting(models.Model):
@@ -35,15 +35,7 @@ class Meeting(models.Model):
         return not self.is_cancelled and timezone.now() < self.respond_until
 
     def invited(self):
-        """Кого ждём. Зарегистрировавшиеся, но не принятые в клуб (без направления и команды), не в счёт."""
-        people = get_user_model().objects.filter(is_active=True).exclude(role__in=("president", "admin"))
-        if self.direction_id:
-            people = people.filter(Q(direction=self.direction_id) | Q(responsible_for_directions=self.direction_id))
-        else:
-            people = people.filter(
-                Q(direction__isnull=False) | Q(volunteer_commands__isnull=False) | ~Q(role="volunteer")
-            )
-        return people.distinct()
+        return club_members(self.direction_id)
 
 
 class MeetingResponse(models.Model):

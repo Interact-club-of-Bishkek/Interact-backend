@@ -21,6 +21,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import connection, transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from py_vapid import Vapid
@@ -70,8 +71,21 @@ def is_push_endpoint(url):
 
 # ---------- отправка ----------
 
+def club_members(direction_id=None):
+    """
+    Кому пишет президент: весь клуб или одно направление вместе с его кураторами.
+    Зарегистрировавшиеся, но не принятые в клуб (без направления и команды), не в счёт.
+    """
+    people = get_user_model().objects.filter(is_active=True).exclude(role__in=("president", "admin"))
+    if direction_id:
+        people = people.filter(Q(direction=direction_id) | Q(responsible_for_directions=direction_id))
+    else:
+        people = people.filter(Q(direction__isnull=False) | Q(volunteer_commands__isnull=False) | ~Q(role="volunteer"))
+    return people.distinct()
+
+
 def send(people, title, text="", url=""):
-    """Сохраняет уведомление каждому человеку и отправляет push на его телефоны."""
+    """Сохраняет уведомление каждому человеку и отправляет push на его телефоны. Возвращает число людей."""
     ids = list(people.filter(is_active=True).values_list("pk", flat=True).distinct())
     title, text = title[:300], text[:600]
     Notification.objects.filter(created_at__lt=timezone.now() - KEEP).delete()
@@ -79,7 +93,7 @@ def send(people, title, text="", url=""):
         [Notification(volunteer_id=pk, title=title, text=text, url=url) for pk in ids], batch_size=500)
 
     if not settings.VAPID_PRIVATE_KEY:
-        return
+        return len(ids)
     targets = list(PushSubscription.objects.filter(volunteer__in=ids).values("pk", "endpoint", "p256dh", "auth"))
     payload = json.dumps({"title": title, "body": text, "url": url or HOME_URL}, ensure_ascii=False)
 
@@ -88,6 +102,7 @@ def send(people, title, text="", url=""):
             _pool.submit(_deliver, target, payload)
 
     transaction.on_commit(enqueue)
+    return len(ids)
 
 
 def _deliver(target, payload):

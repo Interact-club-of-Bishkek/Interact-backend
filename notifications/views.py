@@ -3,8 +3,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from directions.models import VolunteerDirection
+from interact.permissions import IsManagement
+
 from .models import Notification, PushSubscription
-from .services import is_push_endpoint
+from .services import club_members, is_push_endpoint, send
 
 
 SHOWN = 50
@@ -33,6 +36,26 @@ class NotificationsView(APIView):
         up_to = serializers.IntegerField(min_value=0, max_value=2**63 - 1).run_validation(request.data.get("up_to"))
         Notification.objects.filter(volunteer=request.user, is_read=False, pk__lte=up_to).update(is_read=True)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AnnouncementSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=100)
+    text = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+    direction = serializers.PrimaryKeyRelatedField(queryset=VolunteerDirection.objects.all(), allow_null=True,
+                                                   required=False, default=None)
+
+
+class AnnouncementView(APIView):
+    """Президент пишет уведомление всему клубу или одному направлению."""
+
+    permission_classes = [IsManagement]
+
+    def post(self, request):
+        serializer = AnnouncementSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        count = send(club_members(data["direction"] and data["direction"].pk), data["title"], data["text"])
+        return Response({"sent": count}, status=status.HTTP_201_CREATED)
 
 
 class SubscriptionSerializer(serializers.Serializer):

@@ -12,6 +12,7 @@ from django.utils import timezone
 from pywebpush import WebPushException
 from rest_framework.test import APIClient
 
+from directions.models import VolunteerDirection
 from notifications import services
 from notifications.models import Notification, PushSubscription
 from projects.models import Project
@@ -196,6 +197,48 @@ class NotificationsTabTests(PushTestCase):
         Notification.objects.update(created_at=timezone.now() - services.KEEP - timedelta(days=1))
         services.send(Volunteer.objects.all(), "Новое")
         self.assertEqual(set(Notification.objects.values_list("title", flat=True)), {"Новое"})
+
+
+class AnnouncementTests(PushTestCase):
+    url = "/api/notifications/send/"
+
+    def setUp(self):
+        super().setUp()
+        self.sport = VolunteerDirection.objects.create(name="Спорт")
+        self.media = VolunteerDirection.objects.create(name="Медиа")
+        self.volunteer.direction.add(self.sport)
+        other = Volunteer.objects.create_user(login="other", password="x12345678")
+        other.direction.add(self.media)
+        Volunteer.objects.create_user(login="newcomer", password="x12345678")  # ещё не принят в клуб
+        self.president = Volunteer.objects.create_user(login="boss", password="x12345678", role="president")
+
+    def send(self, person, **data):
+        client = APIClient()
+        client.force_authenticate(person)
+        with self.captureOnCommitCallbacks(execute=True):
+            return client.post(self.url, data, format="json")
+
+    def received(self):
+        return sorted(Notification.objects.values_list("volunteer__login", flat=True))
+
+    def test_whole_club(self):
+        self.subscribe()
+        resp = self.send(self.president, title="Сбор вещей", text="До пятницы", direction=None)
+        self.assertEqual((resp.status_code, resp.json()), (201, {"sent": 2}))
+        self.assertEqual(self.received(), ["other", "vol"])
+        self.assertEqual([(m["title"], m["body"]) for m in self.sent()], [("Сбор вещей", "До пятницы")])
+
+    def test_one_direction(self):
+        self.assertEqual(self.send(self.president, title="Матч", direction=self.sport.pk).json(), {"sent": 1})
+        self.assertEqual(self.received(), ["vol"])
+
+    def test_only_president_and_only_valid(self):
+        curator = Volunteer.objects.create_user(login="cur", password="x12345678", role="curator")
+        for person in (self.volunteer, curator):
+            self.assertEqual(self.send(person, title="x").status_code, 403)
+        for data in ({"title": " "}, {"title": "x" * 101}, {"title": "x", "direction": 999}):
+            self.assertEqual(self.send(self.president, **data).status_code, 400)
+        self.assertEqual(self.received(), [])
 
 
 class PushKeyTests(SimpleTestCase):

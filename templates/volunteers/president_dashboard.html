@@ -41,6 +41,7 @@
     </style>
     {% include "volunteers/_auth.html" %}
     {% include "volunteers/_meetings.html" %}
+    {% include "volunteers/_notifications.html" %}
 </head>
 <body class="flex h-screen overflow-hidden relative">
 
@@ -67,6 +68,9 @@
             <div class="text-[10px] font-black uppercase tracking-widest text-gray-600 px-5 mt-6 mb-2">Управление</div>
             <button onclick="switchTab('meetings')" id="tab-meetings" class="side-btn">
                 <i class="fas fa-calendar-check w-5"></i> Собрания
+            </button>
+            <button onclick="switchTab('notify')" id="tab-notify" class="side-btn">
+                <i class="fas fa-bell w-5"></i> Уведомления
             </button>
             <button onclick="switchTab('members')" id="tab-members" class="side-btn">
                 <i class="fas fa-user-cog w-5"></i> Волонтёры
@@ -140,6 +144,10 @@
         </section>
 
         <!-- Собрания -->
+        <section id="sec-notify" class="pb-20 hidden">
+            <div data-notifications-send></div>
+        </section>
+
         <section id="sec-meetings" class="pb-20 hidden">
             <div data-meetings-manage="create"></div>
         </section>
@@ -615,19 +623,19 @@
             state.activeTab = tab;
             state.filterValue = 'all';
             
-            ['commands', 'volunteers', 'meetings', 'members', 'settings'].forEach(t => {
+            ['commands', 'volunteers', 'meetings', 'notify', 'members', 'settings'].forEach(t => {
                 document.getElementById('tab-' + t).classList.toggle('active', tab === t);
                 document.getElementById('sec-' + t).classList.toggle('hidden', tab !== t);
             });
 
-            const isManageTab = ['meetings', 'members', 'settings'].includes(tab);
+            const isManageTab = ['meetings', 'notify', 'members', 'settings'].includes(tab);
             document.getElementById('appControls').classList.toggle('hidden', isManageTab);
             if (isManageTab) {
-                const titles = { meetings: 'Собрания', members: 'Волонтёры', settings: 'Настройки сайта' };
+                const titles = { meetings: 'Собрания', notify: 'Уведомления', members: 'Волонтёры', settings: 'Настройки сайта' };
                 document.getElementById('pageTitle').innerText = titles[tab];
                 if (tab === 'meetings') loadMeetings();
                 else if (tab === 'members') loadMembers(true);
-                else loadSettings();
+                else if (tab === 'settings') loadSettings();
                 if (window.innerWidth < 768) closeSidebar();
                 return;
             }
