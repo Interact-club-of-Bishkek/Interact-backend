@@ -343,7 +343,16 @@ def extract_events(service, text):
     events, i = [], 0
     while i < len(lines):
         line = lines[i]
-        if IGNORE.search(line) or not pattern.search(line):
+        if IGNORE.search(line):
+            # пропускаем и traceback, который идёт сразу за игнорируемой строкой
+            i += 1
+            if i < len(lines) and lines[i].startswith("Traceback"):
+                i += 1
+                while i < len(lines) and _is_traceback_body(lines[i]):
+                    i += 1
+                i += 1  # строка с самим исключением
+            continue
+        if not pattern.search(line):
             i += 1
             continue
         block = [line]
@@ -360,7 +369,9 @@ def extract_events(service, text):
                     if j < len(lines) and lines[j].startswith(("During handling", "The above exception")):
                         continue
                     break
-        events.append("\n".join(block).rstrip())
+        # traceback без заголовка: решаем по строке с исключением (например, DisallowedHost)
+        if not any(IGNORE.search(b) for b in block[-3:]):
+            events.append("\n".join(block).rstrip())
         i = j
     return events
 
