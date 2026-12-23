@@ -390,6 +390,8 @@
                     </button>
                 </div>
 
+                <button type="button" data-snow-toggle hidden class="mt-3 w-full p-4 rounded-2xl border border-soft text-muted font-bold text-sm"></button>
+
                 <div class="mt-8 flex bg-input border border-soft rounded-2xl p-1 self-center w-full max-w-[200px]">
                     <div class="lang-btn active flex-1 text-center" id="lang-ru" onclick="setLang('ru')">RU</div>
                     <div class="lang-btn flex-1 text-center" id="lang-en" onclick="setLang('en')">EN</div>
@@ -948,6 +950,8 @@
             ['t-navNotifications', 't-notificationsTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Notifications' : 'Уведомления'; });
             document.querySelector('[data-notifications]').dataset.notifications = lang;
             if (window.renderNotifications) renderNotifications();
+            document.querySelector('[data-snow-toggle]').dataset.snowToggle = lang;
+            if (window.renderSnow) renderSnow();
             document.querySelectorAll('[data-pwa-label]').forEach(el => { el.innerText = t.installApp; });
             if(document.getElementById('t-sync')) document.getElementById('t-sync').innerText = t.sync;
             document.getElementById('taskComm').placeholder = t.placeComm;
@@ -2207,5 +2211,6 @@
         
         init();
     </script>
+{% include "_newyear.html" %}
 </body>
 </html>

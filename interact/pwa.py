@@ -9,8 +9,9 @@ from django.conf import settings
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.templatetags.static import static
-from django.utils import timezone
 from django.views.decorators.cache import never_cache
+
+from .newyear import is_new_year
 
 THEME_COLOR = "#050505"
 
@@ -26,7 +27,7 @@ PWA_VERSION = hashlib.sha256(
 
 def icons_dir():
     """Папка с иконками: в декабре и январе новогодние, с 1 февраля сами возвращаются обычные."""
-    return "img/pwa/newyear" if timezone.localdate().month in (12, 1) else "img/pwa"
+    return "img/pwa/newyear" if is_new_year() else "img/pwa"
 
 
 def pwa_context(request):

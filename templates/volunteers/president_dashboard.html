@@ -80,6 +80,7 @@
             </button>
         </nav>
         <div class="p-4 md:p-6 border-t border-white/5">
+            <button type="button" data-snow-toggle hidden class="w-full py-3 mb-3 rounded-xl border border-white/10 text-gray-300 font-bold uppercase text-xs"></button>
             <button onclick="logout()" class="w-full py-3 rounded-xl bg-red-500/10 text-red-500 font-bold uppercase text-xs hover:bg-red-500 hover:text-white transition">
                 <i class="fas fa-power-off mr-2"></i>Выйти
             </button>
@@ -863,5 +864,6 @@
 
         init();
     </script>
+{% include "_newyear.html" %}
 </body>
 </html>

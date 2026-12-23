@@ -198,6 +198,7 @@
             <div data-pwa-only hidden>
                 <button type="button" data-pwa-install class="w-full btn-glass py-3 px-6 mb-3 text-xs font-bold uppercase"><i class="fas fa-mobile-alt mr-2"></i>Установить приложение</button>
             </div>
+            <button type="button" data-snow-toggle hidden class="w-full btn-glass py-3 px-6 mb-3 text-xs font-bold uppercase"></button>
             <button onclick="logout()" class="w-full btn-glass py-3 px-6 text-xs font-bold uppercase hover:bg-red-500/10 hover:text-red-500 hover:border-red-500/30"><i class="fas fa-power-off mr-2"></i>Выход</button>
         </div>
     </div>
@@ -1640,5 +1641,6 @@
 
     init();
     </script>
+{% include "_newyear.html" %}
 </body>
 </html>

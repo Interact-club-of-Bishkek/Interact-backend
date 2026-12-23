@@ -23,7 +23,7 @@ class PwaTests(SimpleTestCase):
         files = ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png")
         for day, folder in ((date(2026, 11, 30), "img/pwa"), (date(2026, 12, 1), "img/pwa/newyear"),
                             (date(2027, 1, 31), "img/pwa/newyear"), (date(2027, 2, 1), "img/pwa")):
-            with self.subTest(day=day), mock.patch("interact.pwa.timezone.localdate", return_value=day):
+            with self.subTest(day=day), mock.patch("interact.newyear.timezone.localdate", return_value=day):
                 icons = self.client.get("/manifest.webmanifest").json()["icons"]
                 self.assertEqual({icon["src"].rpartition("/")[0] for icon in icons}, {f"/static/{folder}"})
                 for page in ("/sw.js", "/offline/"):
@@ -40,6 +40,18 @@ class PwaTests(SimpleTestCase):
     def test_offline_page_needs_no_other_hosts(self):
         body = self.client.get("/offline/").content.decode()
         self.assertEqual(re.findall(r'(?:src|href)="https?://', body), [])
+
+
+class SnowTests(TestCase):
+    pages = ("/", "/about/", "/projects/", "/volunteer/", "/sponsorship/", "/donate/", "/privacy-policy/", "/terms-of-use/",
+             "/join-commands/", "/login/", "/cabinet/", "/curator-panel/", "/president-panel/", "/net-takoy-stranicy/")
+
+    def test_snow_only_in_december_and_january(self):
+        for day, count in ((date(2026, 12, 23), 1), (date(2027, 1, 31), 1), (date(2027, 2, 1), 0)):
+            with mock.patch("interact.newyear.timezone.localdate", return_value=day):
+                for url in self.pages:
+                    with self.subTest(day=day, url=url):
+                        self.assertEqual(self.client.get(url).content.decode().count("js/snow.js"), count)
 
 
 class PwaPagesTests(TestCase):

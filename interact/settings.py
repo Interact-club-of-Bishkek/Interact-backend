@@ -201,6 +201,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'interact.context_processors.site_url',
                 'interact.pwa.pwa_context',
+                'interact.newyear.new_year_context',
                 'notifications.services.push_context',
             ],
         },
