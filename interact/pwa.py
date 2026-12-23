@@ -25,10 +25,8 @@ PWA_VERSION = hashlib.sha256(
 
 
 def icons_dir():
-    """Папка с иконками: с 1 декабря по 14 января новогодние, потом сами возвращаются обычные."""
-    today = timezone.localdate()
-    new_year = today.month == 12 or (today.month == 1 and today.day <= 14)
-    return "img/pwa/newyear" if new_year else "img/pwa"
+    """Папка с иконками: в декабре и январе новогодние, с 1 февраля сами возвращаются обычные."""
+    return "img/pwa/newyear" if timezone.localdate().month in (12, 1) else "img/pwa"
 
 
 def pwa_context(request):
