@@ -225,8 +225,6 @@
             </div>
         </header>
 
-        <div data-meetings-answer data-pending-only></div>
-
         <div id="secMeetings" class="hidden section-view">
             <div data-meetings-manage></div>
         </div>
@@ -619,8 +617,6 @@
             notifications: 'Уведомления'
         };
         document.getElementById('pageTitle').innerText = titles[tab];
-        document.querySelector('[data-meetings-answer]').toggleAttribute('data-pending-only', tab !== 'meetings');
-        renderMeetings();
         if (tab === 'meetings') loadMeetings();
         if (tab === 'notifications') openNotifications();
 

@@ -60,7 +60,7 @@ def _attendance(records):
 
 
 def _directions(person):
-    """Направления человека. Куратор считается участником того, за которое отвечает, как и на собраниях."""
+    """Направления человека. Куратор считается участником того, за которое отвечает."""
     return {d.pk: d.name for d in (*person.direction.all(), *person.responsible_for_directions.all())}
 
 

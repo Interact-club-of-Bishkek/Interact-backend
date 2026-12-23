@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 from notifications.services import club_members
@@ -35,7 +36,12 @@ class Meeting(models.Model):
         return not self.is_cancelled and timezone.now() < self.respond_until
 
     def invited(self):
-        return club_members(self.direction_id)
+        """
+        Кого зовём и от кого ждём ответа. Кураторов не зовём: ни уведомления, ни «буду / не буду»,
+        только списки ответов. Остальные уведомления кураторам приходят.
+        """
+        return club_members(self.direction_id).exclude(
+            Q(role="curator") | Q(responsible_for_directions__isnull=False) | Q(led_commands__isnull=False))
 
 
 class MeetingResponse(models.Model):
