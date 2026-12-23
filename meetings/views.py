@@ -11,7 +11,6 @@ from rest_framework.response import Response
 
 from directions.models import VolunteerDirection
 from interact.permissions import IsManagement, is_management
-from notifications.models import PushSubscription
 from notifications.services import send
 
 from .models import Meeting, MeetingResponse
@@ -23,7 +22,7 @@ HISTORY = timedelta(days=60)                # президенту и курат
 
 
 def _notify(meeting, title, text):
-    send(PushSubscription.objects.filter(volunteer__in=meeting.invited()), title, text, MEETING_URL)
+    send(meeting.invited(), title, text, MEETING_URL)
 
 
 def _when(value):

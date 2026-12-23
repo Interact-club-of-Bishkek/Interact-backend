@@ -13,7 +13,7 @@ from pywebpush import WebPushException
 from rest_framework.test import APIClient
 
 from notifications import services
-from notifications.models import PushSubscription
+from notifications.models import Notification, PushSubscription
 from projects.models import Project
 from users.models import ActivitySubmission, ActivityTask, Volunteer
 
@@ -144,7 +144,7 @@ class PushEventsTests(PushTestCase):
         self.subscribe(name="alive")
         self.webpush.side_effect = [WebPushException("x", response=mock.Mock(status_code=410)), None]
         with self.captureOnCommitCallbacks(execute=True):
-            services.send(PushSubscription.objects.order_by("pk"), "Привет")
+            services.send(Volunteer.objects.all(), "Привет")
         self.assertEqual(self.webpush.call_count, 2)
         self.assertEqual(PushSubscription.objects.get().endpoint, "https://web.push.apple.com/alive")
 
@@ -152,9 +152,50 @@ class PushEventsTests(PushTestCase):
     def test_disabled_without_key(self):
         self.subscribe()
         with self.captureOnCommitCallbacks(execute=True):
-            self.assertEqual(services.send(PushSubscription.objects.all(), "x"), 0)
+            services.send(Volunteer.objects.all(), "x")
         self.assertEqual(self.sent(), [])
+        self.assertEqual(Notification.objects.get().title, "x")  # во вкладке видно и без push
         self.assertNotContains(self.client.get("/cabinet/"), "push-key")
+
+
+class NotificationsTabTests(PushTestCase):
+    url = "/api/notifications/"
+
+    def setUp(self):
+        super().setUp()
+        self.other = Volunteer.objects.create_user(login="other", password="x12345678")
+        self.api = APIClient()
+        self.api.force_authenticate(self.volunteer)
+
+    def test_requires_sign_in(self):
+        self.assertEqual(APIClient().get(self.url).status_code, 401)
+        self.assertEqual(APIClient().post(self.url, {"up_to": 1}).status_code, 401)
+
+    def test_points_appear_without_push_and_only_for_the_owner(self):
+        ActivitySubmission.objects.create(volunteer=self.volunteer, task=self.task, status="approved")
+        services.send(Volunteer.objects.filter(pk=self.other.pk), "Чужое")
+        data = self.api.get(self.url).json()
+        self.assertEqual(data["unread"], 1)
+        self.assertEqual([(i["title"], i["text"]) for i in data["items"]], [("Начислено баллов: 5", "Субботник")])
+
+    def test_read_marks_only_own_and_only_shown(self):
+        everyone = Volunteer.objects.all()
+        services.send(everyone, "Первое")
+        shown = self.api.get(self.url).json()["items"][0]["id"]
+        services.send(everyone, "Второе")
+        self.assertEqual(self.api.post(self.url, {"up_to": shown}).status_code, 204)
+        data = self.api.get(self.url).json()
+        self.assertEqual([(i["title"], i["is_read"]) for i in data["items"]], [("Второе", False), ("Первое", True)])
+        self.assertEqual(data["unread"], 1)
+        self.assertFalse(Notification.objects.filter(volunteer=self.other, is_read=True).exists())
+        self.assertEqual(self.api.post(self.url, {"up_to": "x"}).status_code, 400)
+        self.assertEqual(self.api.post(self.url, {}).status_code, 400)
+
+    def test_old_notifications_are_removed(self):
+        services.send(Volunteer.objects.all(), "Старое")
+        Notification.objects.update(created_at=timezone.now() - services.KEEP - timedelta(days=1))
+        services.send(Volunteer.objects.all(), "Новое")
+        self.assertEqual(set(Notification.objects.values_list("title", flat=True)), {"Новое"})
 
 
 class PushKeyTests(SimpleTestCase):

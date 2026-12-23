@@ -3,8 +3,36 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import PushSubscription
+from .models import Notification, PushSubscription
 from .services import is_push_endpoint
+
+
+SHOWN = 50
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = ["id", "title", "text", "url", "is_read", "created_at"]
+
+
+class NotificationsView(APIView):
+    """Свои последние уведомления (GET) и отметка, что они прочитаны (POST {"up_to": id})."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        mine = Notification.objects.filter(volunteer=request.user)
+        return Response({
+            "unread": mine.filter(is_read=False).count(),
+            "items": NotificationSerializer(mine[:SHOWN], many=True).data,
+        })
+
+    def post(self, request):
+        # Только до показанного: уведомление, пришедшее в эту секунду, останется новым
+        up_to = serializers.IntegerField(min_value=0, max_value=2**63 - 1).run_validation(request.data.get("up_to"))
+        Notification.objects.filter(volunteer=request.user, is_read=False, pk__lte=up_to).update(is_read=True)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class SubscriptionSerializer(serializers.Serializer):

@@ -15,7 +15,7 @@ THEME_COLOR = "#050505"
 
 # Версия считается по содержимому файлов: поменялся файл — телефоны сами подтянут новый.
 _VERSIONED_FILES = (
-    "static/js/auth.js", "static/js/meetings.js", "static/js/pwa.js", "static/js/push.js",
+    "static/js/auth.js", "static/js/meetings.js", "static/js/notifications.js", "static/js/pwa.js", "static/js/push.js",
     "templates/pwa/sw.js", "templates/pwa/offline.html",
 )
 PWA_VERSION = hashlib.sha256(

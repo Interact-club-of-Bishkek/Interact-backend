@@ -157,6 +157,7 @@
     {% include "pwa/_head.html" %}
     {% include "volunteers/_auth.html" %}
     {% include "volunteers/_meetings.html" %}
+    {% include "volunteers/_notifications.html" %}
 </head>
 <body>
     <div id="toast-container"></div>
@@ -184,6 +185,7 @@
             <button onclick="switchTab('apps')" id="side_apps" class="side-btn"><i class="fas fa-rocket w-6 text-center"></i> Набор в команды</button>
             <button onclick="switchTab('sponsors')" id="side_sponsors" class="side-btn"><i class="fas fa-headset w-6 text-center"></i> База спонсоров</button>
             <button onclick="switchTab('meetings')" id="side_meetings" class="side-btn"><i class="fas fa-calendar-check w-6 text-center"></i> Собрания</button>
+            <button onclick="switchTab('notifications')" id="side_notifications" class="side-btn"><i class="fas fa-bell w-6 text-center"></i> Уведомления <span data-notifications-count hidden></span></button>
         </nav>
         <div class="p-6 border-t border-white/5">
             <div class="text-left mb-4">
@@ -203,8 +205,9 @@
     <div id="app" class="max-w-7xl mx-auto hidden animate-fade-in transition-all duration-300">
         <header class="flex justify-between items-center mb-10 gap-6 glass-card py-4 px-6 md:px-8 shadow-lg shadow-black/50">
             <div class="flex items-center gap-4 md:gap-6">
-                <button onclick="toggleSidebar()" class="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center hover:bg-primary/20 transition hover:scale-105">
+                <button onclick="toggleSidebar()" class="relative w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center hover:bg-primary/20 transition hover:scale-105">
                     <i class="fas fa-bars text-xl"></i>
+                    <span data-notifications-count class="nt-dot" hidden></span>
                 </button>
                 <div>
                     <h1 class="text-xl md:text-3xl font-black italic uppercase text-white leading-none">
@@ -223,6 +226,10 @@
 
         <div id="secMeetings" class="hidden section-view">
             <div data-meetings-manage></div>
+        </div>
+
+        <div id="secNotifications" class="hidden section-view">
+            <div data-notifications></div>
         </div>
 
         <div id="secReq" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 section-view">
@@ -605,12 +612,14 @@
             miniteams: 'Мини борд',
             apps: 'Набор в команды',
             sponsors: 'База спонсоров',
-            meetings: 'Собрания'
-        };;
+            meetings: 'Собрания',
+            notifications: 'Уведомления'
+        };
         document.getElementById('pageTitle').innerText = titles[tab];
         document.querySelector('[data-meetings-answer]').toggleAttribute('data-pending-only', tab !== 'meetings');
         renderMeetings();
         if (tab === 'meetings') loadMeetings();
+        if (tab === 'notifications') openNotifications();
 
         document.querySelectorAll('.section-view').forEach(s => s.classList.add('hidden'));
         document.getElementById(`sec${tab.charAt(0).toUpperCase()+tab.slice(1)}`).classList.remove('hidden');

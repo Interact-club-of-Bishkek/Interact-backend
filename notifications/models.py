@@ -2,6 +2,26 @@ from django.conf import settings
 from django.db import models
 
 
+class Notification(models.Model):
+    """Уведомление во вкладке «Уведомления». Хранится, даже если на телефоне push не включён."""
+
+    volunteer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                  related_name="notifications", verbose_name="Волонтер")
+    title = models.CharField("Заголовок", max_length=300)
+    text = models.CharField("Текст", max_length=600, blank=True)
+    url = models.CharField("Страница", max_length=300, blank=True)
+    is_read = models.BooleanField("Прочитано", default=False)
+    created_at = models.DateTimeField("Когда", auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "Уведомление"
+        verbose_name_plural = "Уведомления"
+        ordering = ["-pk"]
+
+    def __str__(self):
+        return self.title
+
+
 class PushSubscription(models.Model):
     """Телефон или браузер, на котором человек включил уведомления."""
 

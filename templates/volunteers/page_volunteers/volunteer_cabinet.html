@@ -188,6 +188,7 @@
     {% include "pwa/_head.html" %}
     {% include "volunteers/_auth.html" %}
     {% include "volunteers/_meetings.html" %}
+    {% include "volunteers/_notifications.html" %}
 </head>
 <body class="flex flex-col min-h-screen bg-base">
 
@@ -282,8 +283,9 @@
 
     <header class="lg:hidden sticky top-0 z-40 bg-surface border-b border-soft px-4 py-3 flex items-center justify-between shadow-sm">
         <div class="flex items-center gap-3">
-            <button onclick="toggleMobileMenu()" class="w-12 h-12 rounded-xl bg-input border border-soft flex items-center justify-center text-main active:scale-95 transition-transform">
+            <button onclick="toggleMobileMenu()" class="relative w-12 h-12 rounded-xl bg-input border border-soft flex items-center justify-center text-main active:scale-95 transition-transform">
                 <i class="fas fa-bars text-lg"></i>
+                <span data-notifications-count class="nt-dot" hidden></span>
             </button>
             <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-primary to-blue-400 flex items-center justify-center text-white shadow-md shadow-primary/30">
                 <i class="fas fa-bolt"></i>
@@ -364,6 +366,13 @@
                             <i class="fas fa-chart-line"></i>
                         </div>
                         <span id="t-navStats">Статистика</span>
+                    </button>
+                    <button onclick="switchTab('notifications')" id="nav-notifications" class="nav-item flex items-center gap-4 w-full p-4 rounded-2xl font-bold text-[16px] text-muted transition-all">
+                        <div class="w-10 h-10 rounded-xl bg-input border border-soft flex items-center justify-center transition-colors">
+                            <i class="fas fa-bell"></i>
+                        </div>
+                        <span id="t-navNotifications">Уведомления</span>
+                        <span data-notifications-count hidden></span>
                     </button>
                     
                     <a href="/curator-panel/" id="nav-curator-panel" class="hidden nav-item items-center gap-4 w-full p-4 rounded-2xl font-black text-[16px] text-purple-400 hover:text-purple-300 transition-all border border-purple-500/20 bg-purple-500/5 mt-4">
@@ -553,6 +562,11 @@
                 </div>
             </div>
 
+            <div id="tab-notifications" class="w-full max-w-6xl hidden animate-fade-in">
+                <h2 class="text-3xl font-black text-main tracking-tight mb-6 pl-2" id="t-notificationsTitle">Уведомления</h2>
+                <div data-notifications></div>
+            </div>
+
             <div id="tab-stats" class="w-full max-w-6xl space-y-8 hidden animate-fade-in">
                 <div class="flex justify-between items-end mb-6 pl-2">
                     <div>
@@ -646,6 +660,7 @@
             document.getElementById('tab-tasks').classList.add('hidden');
             document.getElementById('tab-cabinet').classList.add('hidden');
             document.getElementById('tab-stats').classList.add('hidden');
+            document.getElementById('tab-notifications').classList.add('hidden');
             document.getElementById('tab-miniboard').classList.add('hidden');
             document.getElementById('tab-' + tabId).classList.remove('hidden');
 
@@ -668,6 +683,7 @@
                 activeIconBox.classList.add('bg-surface');
             }
 
+            if (tabId === 'notifications') openNotifications();
             if(window.innerWidth < 1024) toggleMobileMenu(true);
         }
 
@@ -929,6 +945,9 @@
             if (window.renderPush) renderPush();
             document.querySelector('[data-meetings-answer]').dataset.meetingsAnswer = lang;
             if (window.renderMeetings) renderMeetings();
+            ['t-navNotifications', 't-notificationsTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Notifications' : 'Уведомления'; });
+            document.querySelector('[data-notifications]').dataset.notifications = lang;
+            if (window.renderNotifications) renderNotifications();
             document.querySelectorAll('[data-pwa-label]').forEach(el => { el.innerText = t.installApp; });
             if(document.getElementById('t-sync')) document.getElementById('t-sync').innerText = t.sync;
             document.getElementById('taskComm').placeholder = t.placeComm;
