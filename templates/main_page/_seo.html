@@ -1,0 +1,6 @@
+{% load static %}<link rel="canonical" href="{{ SITE_URL }}{{ request.path }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Interact Club of Bishkek">
+    <meta property="og:locale" content="ru_RU">
+    <meta property="og:url" content="{{ SITE_URL }}{{ request.path }}">
+    <meta property="og:image" content="{{ SITE_URL }}{% if og_image %}{{ og_image }}{% else %}{% static 'img/logo.png' %}{% endif %}">

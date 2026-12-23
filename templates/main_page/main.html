@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     
-    <title>Interact Club of Bishkek</title>
+    <title>Волонтёрский клуб в Бишкеке | Interact Club of Bishkek</title>
     
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-7Z6NZE9HKP"></script>
     <script>
@@ -16,7 +16,7 @@
     gtag('config', 'G-7Z6NZE9HKP');
     </script>
     
-    <meta name="description" content="Официальный сайт Interact Club of Bishkek. Мы занимаемся благотворительностью, реализацией социальных проектов и помощью нуждающимся. Присоединяйтесь к нашему клубу волонтеров!">
+    <meta name="description" content="Interact Club of Bishkek — молодёжный волонтёрский клуб в Бишкеке. Помогаем детским домам, пожилым и малоимущим семьям, проводим благотворительные проекты. Стань волонтёром!">
     
     <meta name="keywords" content="благотворительность, помощь, интеракт, Interact Club, Bishkek, Бишкек, волонтерство, волонтеры, социальные проекты, помощь детям, Rotary International, клуб">
     
@@ -25,16 +25,14 @@
 
     <meta name="google-site-verification" content="5HU02qzphZQdQWPcZeK2JNaSeLfDP-TxWti-N11pftw" />
     
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="Interact Club of Bishkek">
-    <meta property="og:title" content="Interact Club of Bishkek | Клуб волонтеров">
-    <meta property="og:description" content="Мы занимаемся благотворительностью, социальными проектов и помощью в Бишкеке. Узнайте больше о нашей деятельности!">
-    <meta property="og:url" content="https://interact-club.kg/"> <meta property="og:image" content="{% static 'img/logo.png' %}"> <meta property="og:locale" content="ru_RU">
+    <meta property="og:title" content="Волонтёрский клуб в Бишкеке | Interact Club of Bishkek">
+    <meta property="og:description" content="Мы занимаемся благотворительностью, социальными проектами и помощью в Бишкеке. Узнайте больше о нашей деятельности!">
+    {% include "main_page/_seo.html" %}
 
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Interact Club of Bishkek | Благотворительность">
     <meta name="twitter:description" content="Официальный сайт клуба волонтеров. Благотворительность, социальные проекты и помощь нуждающимся.">
-    <meta name="twitter:image" content="{% static 'img/logo.png' %}">
+    <meta name="twitter:image" content="{{ SITE_URL }}{% static 'img/logo.png' %}">
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Cormorant:wght@400;600;700&family=Geologica:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -130,6 +128,21 @@
             .chat-window { width: calc(100vw - 48px); bottom: 75px; height: 420px; }
         }
     </style>
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "NGO",
+        "name": "Interact Club of Bishkek",
+        "alternateName": ["Интеракт клуб Бишкек", "Interact Bishkek"],
+        "description": "Молодёжный волонтёрский клуб в Бишкеке",
+        "url": "{{ SITE_URL }}/",
+        "logo": "{{ SITE_URL }}{% static 'img/logo.png' %}",
+        "email": "info@interact-club.kg",
+        "telephone": "+996557038848",
+        "address": {"@type": "PostalAddress", "addressLocality": "Бишкек", "addressCountry": "KG"},
+        "sameAs": ["https://www.instagram.com/interactbishkek/", "https://tiktok.com/@interactbishkek"]
+    }
+    </script>
 </head>
 <body class="bg-black text-white font-body antialiased overflow-x-hidden selection:bg-royal-blue selection:text-white flex flex-col min-h-screen"> 
 
@@ -193,7 +206,7 @@
                         <span id="hero-badge" class="text-[8px] md:text-xs font-bold uppercase tracking-[0.2em] text-light-blue font-body"></span>
                     </div>
                     
-                    <h1 id="hero-title" class="text-xl sm:text-3xl md:text-6xl lg:text-7xl font-header font-bold leading-tight mb-2 md:mb-6 uppercase text-white drop-shadow-2xl break-words"></h1>
+                    <div id="hero-title" class="text-xl sm:text-3xl md:text-6xl lg:text-7xl font-header font-bold leading-tight mb-2 md:mb-6 uppercase text-white drop-shadow-2xl break-words"></div>
                     
                     <p id="hero-desc" class="hidden md:block text-sm md:text-2xl font-body font-light mb-10 text-gray-200 max-w-2xl leading-relaxed opacity-90 drop-shadow-md"></p>
                     
@@ -203,6 +216,14 @@
             </div>
             
             <div class="absolute bottom-4 md:bottom-10 left-1/2 md:left-12 md:translate-x-0 transform -translate-x-1/2 z-40 flex gap-2 md:gap-3" id="hero-dots"></div>
+        </section>
+
+        <section class="container mx-auto px-4 md:px-6 relative z-20 mt-10 md:mt-16 reveal">
+            <h1 class="text-3xl md:text-5xl font-header font-bold uppercase leading-tight mb-4 md:mb-6 text-center md:text-left">Волонтёрский клуб <span class="text-light-blue">в Бишкеке</span></h1>
+            <p class="text-sm md:text-lg text-gray-400 leading-relaxed max-w-3xl text-center md:text-left">
+                Interact Club of Bishkek объединяет молодых волонтёров Бишкека. Мы помогаем детским домам, пожилым людям и малоимущим семьям, проводим благотворительные и экологические проекты.
+                <a href="{% url 'volunteer-html' %}" class="text-light-blue hover:text-white transition underline">Узнай, как стать волонтёром</a>.
+            </p>
         </section>
 
         <section class="container mx-auto px-4 md:px-6 relative z-20 mt-8 md:mt-12 mb-12 md:mb-24 reveal">
@@ -422,7 +443,7 @@
             <div class="container mx-auto px-4 md:px-6 reveal">
                 <h2 class="text-3xl md:text-6xl font-header font-bold text-center mb-8 md:mb-12">Вопросы</h2>
                 <div id="faq-container" class="max-w-4xl mx-auto space-y-2">
-                    <div class="text-center text-gray-500">Загрузка вопросов...</div>
+                    {% include "main_page/_faq.html" %}
                 </div>
             </div>
         </section>
@@ -552,7 +573,6 @@
             const apiProjectsUrl = '/api/projects/recent/';
             const apiHeroSlidesUrl = '/api/hero-slides/';
             const apiYearResultsUrl = '/api/year-results/';
-            const apiFaqUrl = '/api/faqs/';
             const apiPartnersUrl = '/api/partners/'; 
 
             // --- 1. SLIDER JS ---
@@ -950,27 +970,6 @@
             }
             loadPartners();
 
-            async function loadFAQ() {
-                try {
-                    const res = await fetch(apiFaqUrl);
-                    const faqs = await res.json();
-                    const container = document.getElementById('faq-container');
-                    container.innerHTML = faqs.map(f => `
-                        <div class="border-b border-white/20 py-4 cursor-pointer group" onclick="toggleAccordion(this)">
-                            <div class="flex justify-between items-center gap-4">
-                                <h3 class="text-sm md:text-xl font-bold font-body group-hover:text-light-blue transition text-left">${f.question}</h3>
-                                <div class="w-6 h-6 md:w-8 md:h-8 flex items-center justify-center flex-shrink-0">
-                                    <i class="fas fa-plus text-sm md:text-lg text-gray-400 group-hover:text-white transition-transform duration-300"></i>
-                                </div>
-                            </div>
-                            <div class="accordion-content">
-                                <p class="pt-3 text-gray-400 font-body leading-relaxed text-xs md:text-sm">${f.answer}</p>
-                            </div>
-                        </div>
-                    `).join('');
-                } catch (e) { console.error('FAQ API error', e); }
-            }
-            loadFAQ();
 
 
             // ====== ИСПРАВЛЕННАЯ ЛОГИКА МОБИЛЬНОГО МЕНЮ ======

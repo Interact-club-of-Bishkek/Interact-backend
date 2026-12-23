@@ -9,6 +9,7 @@ from rest_framework import permissions
 from drf_yasg.views import get_schema_view
 from drf_yasg import openapi
 from django.contrib.sitemaps.views import sitemap
+from .robots import robots_txt
 from .sitemaps import ProjectSitemap, StaticViewSitemap # Импортируем наш класс из файла sitemaps.py
 # Импорты только для роутера
 from users.views import VolunteerViewSet
@@ -50,6 +51,8 @@ urlpatterns = [
     
     # 🔥 ПЕРЕНОСИМ SITEMAP СЮДА, НА САМЫЙ ВЕРХ!
     path('sitemap.xml', sitemap, {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
+
+    path('robots.txt', robots_txt, name='robots-txt'),
 
     # Подключаем роутер (ViewSet'ы)
     path('api/', include(router.urls)),

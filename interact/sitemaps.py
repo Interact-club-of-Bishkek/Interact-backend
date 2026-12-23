@@ -1,8 +1,17 @@
+from django.conf import settings
 from django.contrib.sitemaps import Sitemap
 from django.urls import reverse
 from projects.models import Project # Убедись, что импорт правильный (точка означает текущую папку)
 
-class StaticViewSitemap(Sitemap):
+class SiteSitemap(Sitemap):
+    """Берёт домен из настроек: в таблице django_site на проде стоит example.com."""
+    protocol = 'https'
+
+    def get_domain(self, site=None):
+        return settings.SITE_DOMAIN
+
+
+class StaticViewSitemap(SiteSitemap):
     priority = 1.0
     changefreq = 'weekly'
 
@@ -20,13 +29,13 @@ class StaticViewSitemap(Sitemap):
         return reverse(item)
 
 # 🔥 КЛАСС ДЛЯ ПРОЕКТОВ:
-class ProjectSitemap(Sitemap):
+class ProjectSitemap(SiteSitemap):
     changefreq = 'weekly'
     priority = 0.8
 
     def items(self):
-        # Отдаем Гуглу только актуальные проекты
-        return Project.objects.filter(is_archived=False).order_by('-created_at')
+        # Прошедшие проекты тоже отдаём: их страницы открыты и рассказывают о работе клуба
+        return Project.objects.exclude(slug='').order_by('-created_at')
 
     def lastmod(self, obj):
         return obj.updated_at

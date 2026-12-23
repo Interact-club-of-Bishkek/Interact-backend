@@ -39,7 +39,8 @@ def project_details_page(request, slug):
     except Project.DoesNotExist:
         project = None
         
-    return render(request, 'main_page/project-details.html', {'project': project})
+    # Для несуществующего проекта нужен код 404, иначе поисковик добавит пустую страницу в индекс
+    return render(request, 'main_page/project-details.html', {'project': project}, status=200 if project else 404)
 
 
 # 3. Страница всех проектов (Каталог)
@@ -131,7 +132,7 @@ class PartnerListView(generics.ListAPIView):
 # --- ОСТАЛЬНЫЕ HTML VIEWS ---
 
 def main_page(request):
-    return render(request, 'main_page/main.html')
+    return render(request, 'main_page/main.html', {'faqs': FAQ.objects.order_by('order')})
 
 def promotion_page(request):
     return render(request, 'promotion/promotion.html')
@@ -155,7 +156,7 @@ def terms_page(request):
     return render(request, 'main_page/terms.html')
 
 def volunteer_page(request):
-    return render(request, 'main_page/volunteer.html')  
+    return render(request, 'main_page/volunteer.html', {'faqs': FAQ.objects.order_by('order')})
 
 def game_page(request):
     return render(request, 'main_page/game.html')  

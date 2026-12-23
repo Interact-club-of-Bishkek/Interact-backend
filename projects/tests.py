@@ -1,8 +1,10 @@
 from unittest import mock
 
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
+from projects.models import FAQ, Project
 from users.models import Volunteer
 
 
@@ -37,3 +39,45 @@ class PublicPagesTests(TestCase):
                     "/api/projects/recent/", "/api/projects/archive/", "/api/year-results/"):
             with self.subTest(url=url):
                 self.assertNotIn(client.get(url).status_code, (401, 403, 500))
+
+
+class SearchEngineTests(TestCase):
+    """То, по чему Google и Яндекс находят сайт."""
+
+    def make_project(self, **kwargs):
+        now = timezone.now()
+        defaults = dict(name="Турнир", title="Описание турнира", slug="turnir", image="project/x.png",
+                        category="sport", phone_number="1", address="Бишкек", time_start=now, time_end=now)
+        return Project.objects.create(**{**defaults, **kwargs})
+
+    def test_sitemap_uses_real_domain_and_lists_past_projects(self):
+        self.make_project(is_archived=True)
+        body = self.client.get("/sitemap.xml").content.decode()
+        self.assertNotIn("example.com", body)
+        self.assertIn("<loc>https://interact-club.kg/volunteer/</loc>", body)
+        self.assertIn("<loc>https://interact-club.kg/projects/turnir/</loc>", body)
+
+    def test_robots_points_to_sitemap_and_keeps_api_open(self):
+        body = self.client.get("/robots.txt").content.decode()
+        self.assertIn("Sitemap: https://interact-club.kg/sitemap.xml", body)
+        self.assertIn("Disallow: /admin/", body)
+        self.assertNotIn("Disallow: /api", body)
+
+    def test_public_pages_have_one_canonical_on_main_domain(self):
+        self.make_project()
+        for url in ("/", "/about/", "/donate/", "/volunteer/", "/sponsorship/", "/projects/",
+                    "/projects/turnir/", "/privacy-policy/", "/terms-of-use/"):
+            with self.subTest(url=url):
+                body = self.client.get(url, HTTP_HOST="volunteer.interact-club.kg").content.decode()
+                self.assertEqual(body.count('rel="canonical"'), 1)
+                self.assertIn(f'<link rel="canonical" href="https://interact-club.kg{url}">', body)
+                self.assertEqual(body.count("<h1"), 1)
+
+    def test_faq_is_in_page_html(self):
+        FAQ.objects.create(question="Как стать волонтёром?", answer="Заполнить анкету")
+        for url in ("/", "/volunteer/"):
+            with self.subTest(url=url):
+                self.assertContains(self.client.get(url), "Как стать волонтёром?")
+
+    def test_unknown_project_returns_404(self):
+        self.assertEqual(self.client.get("/projects/net-takogo/").status_code, 404)

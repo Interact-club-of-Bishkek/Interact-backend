@@ -84,6 +84,10 @@ INSTALLED_APPS = [
 
 SITE_ID = 1
 
+# Основной адрес сайта для поисковиков: sitemap, canonical, Open Graph
+SITE_DOMAIN = os.getenv('SITE_DOMAIN', 'interact-club.kg')
+SITE_URL = f'https://{SITE_DOMAIN}'
+
 
 
 # settings.py
@@ -193,6 +197,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'interact.context_processors.site_url',
             ],
         },
     },
