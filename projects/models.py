@@ -78,36 +78,30 @@ class Partner(models.Model):
 
 
 class HeroSlide(models.Model):
+    """Слайд на главной. Обязательно только фото, текст и кнопка — по желанию."""
+
+    image = models.ImageField(
+        upload_to='hero_slides/',
+        verbose_name="Фото",
+        help_text="Лучше всего 1920×1080 (16:9): такое фото видно целиком и на компьютере, и на телефоне."
+    )
     badge = models.CharField(
-        max_length=100, 
-        verbose_name="Бейдж (надзаголовок)", 
-        help_text="Например: Сезон 2025-2026"
-    )
-    title = models.CharField(
-        max_length=200, 
-        verbose_name="Заголовок"
-    )
-    description = models.TextField(
-        verbose_name="Описание", 
+        max_length=100,
+        verbose_name="Бейдж (надзаголовок)",
+        help_text="Например: Сезон 2025-2026",
         blank=True
     )
-    image = models.ImageField(
-        upload_to='hero_slides/', 
-        verbose_name="Фоновое изображение"
-    )
-    
-    # Настройки кнопки
-    button_text = models.CharField(
-        max_length=50, 
-        verbose_name="Текст кнопки", 
-        default="Подробнее"
-    )
+    title = models.CharField(max_length=200, verbose_name="Заголовок", blank=True)
+    description = models.TextField(verbose_name="Описание", blank=True)
+
+    button_text = models.CharField(max_length=50, verbose_name="Текст кнопки", blank=True)
     button_url = models.CharField(
-        max_length=255, 
-        verbose_name="Ссылка кнопки", 
-        help_text="Можно писать как относительные пути (volunteer.html), так и полные ссылки (https://...)"
+        max_length=255,
+        verbose_name="Ссылка кнопки",
+        help_text="Например /volunteer/ или https://... Кнопка появится, только если заполнены и текст, и ссылка.",
+        blank=True
     )
-    
+
     # Служебные поля
     is_active = models.BooleanField(default=True, verbose_name="Активен")
     order = models.PositiveIntegerField(default=0, verbose_name="Порядок сортировки")
@@ -118,7 +112,7 @@ class HeroSlide(models.Model):
         ordering = ['order']
 
     def __str__(self):
-        return self.title
+        return self.title or f"Фото №{self.pk}"
     
 
 class YearResult(models.Model):

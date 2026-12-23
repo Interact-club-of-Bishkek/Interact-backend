@@ -42,6 +42,7 @@
     {% include "volunteers/_auth.html" %}
     {% include "volunteers/_meetings.html" %}
     {% include "volunteers/_notifications.html" %}
+    {% include "volunteers/_stats.html" %}
 </head>
 <body class="flex h-screen overflow-hidden relative">
 
@@ -66,6 +67,9 @@
                 <i class="fas fa-hands-helping w-5"></i> Набор волонтеров
             </button>
             <div class="text-[10px] font-black uppercase tracking-widest text-gray-600 px-5 mt-6 mb-2">Управление</div>
+            <button onclick="switchTab('stats')" id="tab-stats" class="side-btn">
+                <i class="fas fa-chart-bar w-5"></i> Статистика
+            </button>
             <button onclick="switchTab('meetings')" id="tab-meetings" class="side-btn">
                 <i class="fas fa-calendar-check w-5"></i> Собрания
             </button>
@@ -142,6 +146,11 @@
 
         <section id="sec-volunteers" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-6 pb-20 hidden">
             <div class="col-span-full text-center py-20 text-gray-500"><i class="fas fa-circle-notch fa-spin text-3xl"></i></div>
+        </section>
+
+        <!-- Статистика -->
+        <section id="sec-stats" class="pb-20 hidden">
+            <div data-stats></div>
         </section>
 
         <!-- Собрания -->
@@ -624,17 +633,18 @@
             state.activeTab = tab;
             state.filterValue = 'all';
             
-            ['commands', 'volunteers', 'meetings', 'notify', 'members', 'settings'].forEach(t => {
+            ['commands', 'volunteers', 'stats', 'meetings', 'notify', 'members', 'settings'].forEach(t => {
                 document.getElementById('tab-' + t).classList.toggle('active', tab === t);
                 document.getElementById('sec-' + t).classList.toggle('hidden', tab !== t);
             });
 
-            const isManageTab = ['meetings', 'notify', 'members', 'settings'].includes(tab);
+            const isManageTab = ['stats', 'meetings', 'notify', 'members', 'settings'].includes(tab);
             document.getElementById('appControls').classList.toggle('hidden', isManageTab);
             if (isManageTab) {
-                const titles = { meetings: 'Собрания', notify: 'Уведомления', members: 'Волонтёры', settings: 'Настройки сайта' };
+                const titles = { stats: 'Статистика', meetings: 'Собрания', notify: 'Уведомления', members: 'Волонтёры', settings: 'Настройки сайта' };
                 document.getElementById('pageTitle').innerText = titles[tab];
-                if (tab === 'meetings') loadMeetings();
+                if (tab === 'stats') loadStats();
+                else if (tab === 'meetings') loadMeetings();
                 else if (tab === 'members') loadMembers(true);
                 else if (tab === 'settings') loadSettings();
                 if (window.innerWidth < 768) closeSidebar();
@@ -764,7 +774,7 @@
                 <div class="app-card p-4 flex flex-col gap-3 ${v.is_active ? '' : 'opacity-60'}" style="cursor: default">
                     <div class="flex justify-between items-start gap-3">
                         <div class="min-w-0">
-                            <div class="font-black text-white truncate">${esc(v.name || v.login)}</div>
+                            <button type="button" onclick="openVolunteer(${v.id})" class="block max-w-full font-black text-white truncate text-left underline decoration-white/30 underline-offset-4 hover:decoration-white">${esc(v.name || v.login)}</button>
                             <div class="text-[11px] text-gray-400 truncate">@${esc(v.login)}${contacts ? ' · ' + contacts : ''}</div>
                             <div class="text-[11px] text-gray-500 truncate">${dirs} · ★ ${esc(v.point)}</div>
                         </div>

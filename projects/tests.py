@@ -1,10 +1,12 @@
+import base64
 from unittest import mock
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from projects.models import FAQ, Project
+from projects.models import FAQ, HeroSlide, Project
 from users.models import Volunteer
 
 
@@ -30,6 +32,20 @@ class ProjectCreatePermissionsTests(TestCase):
             resp = APIClient().post(self.url, {"name": "Неполный проект"}, HTTP_X_BOT_TOKEN="right")
         # Доступ есть, дальше срабатывает обычная валидация полей
         self.assertEqual(resp.status_code, 400)
+
+
+class HeroSlideTests(TestCase):
+    PIXEL = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+
+    def test_photo_is_enough(self):
+        self.client.force_login(Volunteer.objects.create_superuser(login="boss", password="x12345678"))
+        photo = SimpleUploadedFile("banner.gif", self.PIXEL, content_type="image/gif")
+        resp = self.client.post("/admin/projects/heroslide/add/", {"image": photo, "is_active": "on", "order": 0})
+        self.assertRedirects(resp, "/admin/projects/heroslide/")
+        self.assertContains(self.client.get("/admin/projects/heroslide/"), f"Фото №{HeroSlide.objects.get().pk}")
+        slide = APIClient().get("/api/hero-slides/").json()[0]
+        self.assertTrue(slide["image"])
+        self.assertEqual({slide[key] for key in ("title", "badge", "description", "button_text", "button_url")}, {""})
 
 
 class PublicPagesTests(TestCase):
