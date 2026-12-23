@@ -3,6 +3,7 @@
  * <button data-year-open hidden>…</button> — открывает итоги, показывается, когда скрипт загрузился.
  * <span data-year-label></span>            — подпись кнопки.
  * data-year-open="en" включает английский, после смены языка вызовите renderYear().
+ * data-music у тега script — музыка. Её выключают кнопкой с нотой, выбор запоминается на устройстве.
  * Управление: нажатие справа и слева, стрелки, удержание — пауза, Esc — закрыть.
  * Нужен auth.js. Весь текст из базы вставляется через textContent.
  */
@@ -10,6 +11,8 @@
     'use strict';
 
     const SLIDE_TIME = 7000;
+    const MUSIC_KEY = 'yearMusic';
+    const musicUrl = document.currentScript.dataset.music;
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
     const lang = () => (document.querySelector('[data-year-open]')?.dataset.yearOpen === 'en' ? 'en' : 'ru');
 
@@ -25,7 +28,7 @@
 
     const TEXTS = {
         ru: {
-            button: 'Мои итоги года', close: 'Закрыть', next: 'Дальше', prev: 'Назад', loading: 'Собираем Ваш год…',
+            button: 'Мои итоги года', close: 'Закрыть', music: 'Музыка', next: 'Дальше', prev: 'Назад', loading: 'Собираем Ваш год…',
             failed: 'Не удалось загрузить итоги. Попробуйте ещё раз.',
             hello: (d) => `${d.name}, это Ваш ${d.year}`, helloText: 'Год добрых дел с Interact Club of Bishkek',
             points: 'Вы набрали', pointsUnit: (n) => plural(n, 'балл', 'балла', 'баллов'),
@@ -50,7 +53,7 @@
             share: 'Поделиться', again: 'Ещё раз', saved: 'Картинка сохранена', myYear: (y) => `Мой ${y}`, stats: ['баллов', 'добрых дел', 'встреч'],
         },
         en: {
-            button: 'My year in review', close: 'Close', next: 'Next', prev: 'Back', loading: 'Putting your year together…',
+            button: 'My year in review', close: 'Close', music: 'Music', next: 'Next', prev: 'Back', loading: 'Putting your year together…',
             failed: 'Could not load your year. Please try again.',
             hello: (d) => `${d.name}, this is your ${d.year}`, helloText: 'A year of good deeds with Interact Club of Bishkek',
             points: 'You earned', pointsUnit: (n) => en(n, 'point', 'points'), best: (m) => `Your brightest month: ${m}`,
@@ -182,6 +185,36 @@
         return slides;
     }
 
+    // ---------- музыка ----------
+
+    let music = null;
+    let musicOn = localStorage.getItem(MUSIC_KEY) !== 'off';
+
+    // Телефон разрешает звук только сразу после нажатия, поэтому вызываем до любых запросов к серверу
+    function playMusic() {
+        if (!musicOn || !musicUrl) return;
+        if (!music) {
+            music = new Audio(musicUrl);
+            music.loop = true;
+            music.volume = 0.6;
+        }
+        music.play().catch((err) => console.warn('Музыка:', err));
+    }
+
+    function musicButton() {
+        const node = el('button', 'yr-music', '♪');
+        node.type = 'button';
+        node.setAttribute('aria-label', TEXTS[lang()].music);
+        node.setAttribute('aria-pressed', String(musicOn));
+        node.addEventListener('click', () => {
+            musicOn = !musicOn;
+            localStorage.setItem(MUSIC_KEY, musicOn ? 'on' : 'off');
+            node.setAttribute('aria-pressed', String(musicOn));
+            if (musicOn) playMusic(); else music?.pause();
+        });
+        return node;
+    }
+
     // ---------- показ ----------
 
     const dialog = el('dialog', 'yr-dialog');
@@ -258,7 +291,7 @@
         const slide = el('div', 'yr-slide');
         dialog.setAttribute('aria-label', t.button);
         dialog.replaceChildren(el('div', 'yr-stage', el('i', 'yr-spot'), el('i', 'yr-spot yr-spot2'), canvas, slide, prev, next,
-            el('div', 'yr-progress', ...slides.map(() => el('span', '', el('i', '')))), close));
+            el('div', 'yr-progress', ...slides.map(() => el('span', '', el('i', '')))), musicButton(), close));
     }
 
     async function open() {
@@ -274,6 +307,8 @@
         dialog.style.cssText = `--dark:${dark};--bright:${bright};--spot:${spot}`;
         if (!dialog.isConnected) document.body.append(dialog);
         dialog.showModal();
+        if (music) music.currentTime = 0;
+        playMusic();
         try {
             const res = await authFetch('/api/stats/my-year/');
             if (!res.ok) throw new Error(`Ошибка ${res.status}`);
@@ -289,11 +324,17 @@
         } catch (err) {
             console.warn('Итоги года:', err);
             message.textContent = t.failed;
+            music?.pause();
         }
     }
 
     ['pointerup', 'pointercancel'].forEach((name) => addEventListener(name, () => { held = false; }));
-    dialog.addEventListener('close', () => { cancelAnimationFrame(frame); stopSparks(); });
+    dialog.addEventListener('close', () => { cancelAnimationFrame(frame); stopSparks(); music?.pause(); });
+    // Свернули приложение или заблокировали телефон — музыка молчит
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) music?.pause();
+        else if (dialog.open && slides.length) playMusic();
+    });
     dialog.addEventListener('keydown', (event) => {
         if (!slides.length) return;
         if (event.key === 'ArrowRight') show(current + 1);
@@ -454,7 +495,10 @@
         .yr-prev:focus-visible, .yr-next:focus-visible { outline: 3px solid #fff; outline-offset: -6px; border-radius: 20px; }
         .yr-progress { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 14px; right: 14px; display: flex; gap: 4px; pointer-events: none; }
         .yr-progress span { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.3); overflow: hidden; } .yr-progress i { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; }
-        .yr-close { position: absolute; top: calc(24px + env(safe-area-inset-top)); right: 10px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(0,0,0,.25); color: #fff; font-size: 28px; line-height: 1; cursor: pointer; }
+        .yr-music { position: absolute; right: 62px; font-size: 22px; } .yr-music[aria-pressed=false] { color: rgba(255,255,255,.6); }
+        .yr-music[aria-pressed=false]::after { content: ''; position: absolute; left: 9px; right: 9px; top: 21px; height: 2px; border-radius: 1px; background: #fff; transform: rotate(-45deg); }
+        .yr-close { right: 10px; font-size: 28px; }
+        .yr-close, .yr-music { position: absolute; top: calc(24px + env(safe-area-inset-top)); width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(0,0,0,.25); color: #fff; line-height: 1; cursor: pointer; }
         .yr-actions { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
         .yr-action { flex: 1; min-height: 52px; padding: 0 20px; border: 2px solid #fff; border-radius: 18px; background: rgba(0,0,0,.15); color: #fff; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; } .yr-main { background: #fff; color: #8a0f20; }
         .yr-status { min-height: 24px; margin-top: 12px !important; } .yr-message { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 32px; font-size: 20px; font-weight: 700; text-align: center; }
