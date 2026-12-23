@@ -1,4 +1,4 @@
-/* Итоги года: истории на весь экран, как в соцсетях. Подключается через _year.html в декабре и январе.
+/* Interact Wrapped, итоги года: истории на весь экран, как в соцсетях. Подключается через _year.html в декабре и январе.
  *
  * <button data-year-open hidden>…</button> — открывает итоги, показывается, когда скрипт загрузился.
  * <span data-year-label></span>            — подпись кнопки.
@@ -28,7 +28,7 @@
 
     const TEXTS = {
         ru: {
-            button: 'Мои итоги года', close: 'Закрыть', music: 'Музыка', next: 'Дальше', prev: 'Назад', loading: 'Собираем Ваш год…',
+            button: 'Interact Wrapped', close: 'Закрыть', music: 'Музыка', next: 'Дальше', prev: 'Назад', loading: 'Собираем Ваш год…',
             failed: 'Не удалось загрузить итоги. Попробуйте ещё раз.',
             hello: (d) => `${d.name}, это Ваш ${d.year}`, helloText: 'Год добрых дел с Interact Club of Bishkek',
             points: 'Вы набрали', pointsUnit: (n) => plural(n, 'балл', 'балла', 'баллов'),
@@ -37,6 +37,8 @@
             favourite: 'Чаще всего', times: (n) => `${n} ${plural(n, 'раз', 'раза', 'раз')}`,
             visits: 'Вы были с нами', visitsUnit: (n) => plural(n, 'раз', 'раза', 'раз'), visitsText: 'на собраниях и встречах направлений',
             teams: 'Ваши люди', teamsText: 'Вместе получается больше',
+            soulmate: 'Ваш соулмейт года', you: 'Вы', soulmateShared: 'Вас объединяет', soulmateSame: 'У Вас поровну баллов. Вот это совпадение!',
+            soulmateClose: 'Самый похожий на Ваш год во всём клубе. Напишите друг другу!',
             persona: 'В этом году Вы',
             personas: {
                 always: ['Опора клуба', 'На Вас всегда можно рассчитывать: Вы почти не пропускали встречи.'],
@@ -53,14 +55,17 @@
             share: 'Поделиться', again: 'Ещё раз', saved: 'Картинка сохранена', myYear: (y) => `Мой ${y}`, stats: ['баллов', 'добрых дел', 'встреч'],
         },
         en: {
-            button: 'My year in review', close: 'Close', music: 'Music', next: 'Next', prev: 'Back', loading: 'Putting your year together…',
+            button: 'Interact Wrapped', close: 'Close', music: 'Music', next: 'Next', prev: 'Back', loading: 'Putting your year together…',
             failed: 'Could not load your year. Please try again.',
             hello: (d) => `${d.name}, this is your ${d.year}`, helloText: 'A year of good deeds with Interact Club of Bishkek',
             points: 'You earned', pointsUnit: (n) => en(n, 'point', 'points'), best: (m) => `Your brightest month: ${m}`,
             reports: 'This year you did', reportsUnit: (n) => en(n, 'good deed', 'good deeds'),
             favourite: 'Most often', times: (n) => en(n, 'once', `${n} times`),
             visits: 'You joined us', visitsUnit: (n) => en(n, 'time', 'times'), visitsText: 'at meetings of your directions',
-            teams: 'Your people', teamsText: 'Together we do more', persona: 'This year you are',
+            teams: 'Your people', teamsText: 'Together we do more',
+            soulmate: 'Your soulmate of the year', you: 'You', soulmateShared: 'You have in common', soulmateSame: 'You have the same number of points. What a match!',
+            soulmateClose: 'The year most like yours in the whole club. Say hi!',
+            persona: 'This year you are',
             personas: {
                 always: ['The rock of the club', 'You can always be counted on: you hardly missed a meeting.'],
                 engine: ['The engine', 'One deed after another. Your energy moves the club forward.'],
@@ -81,7 +86,7 @@
     const COLORS = {
         hello: ['#0b2a6b', '#1d5fd1', '#f5c542'], points: ['#4a0d2b', '#b3204d', '#ff9d5c'],
         reports: ['#063f38', '#0b7a63', '#8ce06c'], visits: ['#2d1463', '#6236c9', '#ff7ac3'],
-        teams: ['#5a2106', '#b8500f', '#ffd25c'], persona: ['#0a2f4f', '#0c6b94', '#5ef0d0'],
+        teams: ['#5a2106', '#b8500f', '#ffd25c'], soulmate: ['#4d0838', '#c22a6e', '#ffb37a'], persona: ['#0a2f4f', '#0c6b94', '#5ef0d0'],
         top: ['#3d2a02', '#94690a', '#fff0a8'], club: ['#0b2a6b', '#1d4fae', '#6fd0ff'], final: ['#5a0814', '#b0162a', '#f5c542'],
     };
 
@@ -125,14 +130,29 @@
 
     // ---------- истории ----------
 
+    function portrait(person) {
+        if (!person.photo) return el('span', 'yr-photo yr-letter', (person.name[0] || '').toUpperCase());
+        const photo = el('img', 'yr-photo');
+        photo.src = person.photo;
+        photo.alt = '';
+        return photo;
+    }
+
+    // Два портрета съезжаются, между ними загорается сердце
+    function soulmates(d, t) {
+        const side = (person, name) => el('div', 'yr-side', portrait(person), el('b', '', name),
+            el('span', '', `${format(person.points)} ${t.pointsUnit(person.points)}`));
+        const heart = el('i', 'yr-heart', '♥\uFE0E');
+        heart.setAttribute('aria-hidden', 'true');
+        return el('div', 'yr-pair', side(d, t.you), heart, side(d.soulmate, d.soulmate.name));
+    }
+
     function buildSlides(d) {
         const t = TEXTS[lang()];
         const slides = [];
         const add = (kind, ...children) => slides.push({ kind, children });
 
-        const photo = d.photo ? el('img', 'yr-photo') : el('span', 'yr-photo yr-letter', (d.name[0] || '').toUpperCase());
-        if (d.photo) { photo.src = d.photo; photo.alt = ''; }
-        add('hello', rise(photo, 0), line(t.hello(d), 1, 'yr-title'), line(t.helloText, 2));
+        add('hello', line(`Interact Wrapped ${d.year}`, 0, 'yr-brand'), rise(portrait(d), 0), line(t.hello(d), 1, 'yr-title'), line(t.helloText, 2));
 
         if (d.points > 0) {
             const max = Math.max(...d.months.map((m) => m.points), 1);
@@ -158,6 +178,13 @@
             add('teams', line(t.teams, 0, 'yr-title'),
                 el('div', 'yr-chips', ...d.teams.slice(0, 8).map((name, i) => rise(el('span', '', name), i + 1))),
                 line(t.teamsText, Math.min(d.teams.length, 8) + 2));
+        }
+        if (d.soulmate) {
+            const { shared, points } = d.soulmate;
+            add('soulmate', line(t.soulmate, 0, 'yr-title'), soulmates(d, t),
+                shared.length ? line(t.soulmateShared, 6) : null,
+                shared.length ? el('div', 'yr-chips', ...shared.slice(0, 4).map((name, i) => rise(el('span', '', name), i + 7))) : null,
+                line(points === d.points ? t.soulmateSame : t.soulmateClose, 9));
         }
         if (d.persona) {
             const [title, text] = t.personas[d.persona];
@@ -427,7 +454,7 @@
             ctx.fillStyle = color;
             ctx.fillText(text, 90, y);
         };
-        write('Interact Club of Bishkek', 190, 44, 700);
+        write('Interact Wrapped', 190, 64, 800);
         write(t.myYear(d.year), 400, 170, 900);
         write(d.name, 500, 64, 700, '#ffe9a8');
         [d.points, d.reports, d.visits].map((value, i) => [value, t.stats[i]]).filter(([value]) => value > 0)
@@ -477,6 +504,13 @@
         .yr-unit { font-size: 30px; font-weight: 800; line-height: 1.2; }
         .yr-photo { width: 128px; height: 128px; margin-bottom: 24px; border: 4px solid #fff; border-radius: 50%; object-fit: cover; }
         .yr-letter { display: grid; place-items: center; background: rgba(255,255,255,.18); font-size: 56px; font-weight: 900; }
+        .yr-brand { align-self: flex-start; margin-bottom: 28px !important; padding: 8px 16px; border-radius: 999px; background: #fff; color: #0b2a6b; font-size: 16px; font-weight: 900; }
+        .yr-pair { position: relative; display: flex; justify-content: center; gap: 28px; margin: 28px 0 8px; text-align: center; }
+        .yr-side { flex: 1; min-width: 0; animation: yr-left 1s cubic-bezier(.2,.9,.3,1.1) both .4s; } .yr-side:last-child { animation-name: yr-right; }
+        @keyframes yr-left { from { opacity: 0; transform: translateX(-70%) rotate(-12deg); } } @keyframes yr-right { from { opacity: 0; transform: translateX(70%) rotate(12deg); } }
+        .yr-side .yr-photo { margin: 0 auto 12px; } .yr-side b { display: block; font-size: 20px; font-weight: 900; line-height: 1.2; } .yr-side > span:last-child { display: block; margin-top: 4px; font-size: 16px; font-weight: 700; }
+        .yr-heart { position: absolute; z-index: 1; left: 50%; top: 36px; width: 60px; height: 60px; margin-left: -30px; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #c22a6e; font-size: 34px; font-style: normal; line-height: 1; animation: yr-pop .6s cubic-bezier(.2,1.5,.4,1) both 1.2s, yr-beat 1.2s ease-in-out infinite 1.9s; }
+        @keyframes yr-beat { 0%, 40%, 100% { transform: scale(1); } 20% { transform: scale(1.18); } }
         .yr-bars { display: flex; gap: 6px; margin-top: 32px; } .yr-bars > span { flex: 1; font-size: 13px; font-weight: 700; text-align: center; }
         .yr-bar { display: flex; align-items: flex-end; height: 130px; margin-bottom: 6px; }
         .yr-bar i { width: 100%; border-radius: 6px 6px 2px 2px; background: rgba(255,255,255,.45); transform-origin: bottom; animation: yr-grow .7s cubic-bezier(.2,.9,.3,1.2) both; animation-delay: calc(.8s + var(--n) * .07s); }

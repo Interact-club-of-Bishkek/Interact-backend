@@ -183,6 +183,37 @@ def _persona(reports, tasks, months, attendance):
     return "heart"
 
 
+def _groups(person):
+    """Все группы человека. Ключ с типом: у направления и команды номера могут совпасть."""
+    return {**{("direction", pk): name for pk, name in _directions(person).items()},
+            **{("command", c.pk): c.title for c in person.volunteer_commands.all()}}
+
+
+def _soulmate(person, points, totals):
+    """
+    Самый похожий человек в клубе: баллы за год и общие команды весят поровну.
+    totals — баллы за год по людям. None, если похожих нет.
+    """
+    if points <= 0:
+        return None
+    mine = _groups(person)
+    best = None
+    others = club_members().filter(pk__in=totals).exclude(pk=person.pk).order_by("pk")
+    for other in others.prefetch_related("direction", "responsible_for_directions", "volunteer_commands"):
+        theirs = _groups(other)
+        shared = mine.keys() & theirs.keys()
+        closeness = float(min(points, totals[other.pk]) / max(points, totals[other.pk]))
+        if not shared and closeness < 0.8:
+            continue
+        score = closeness + len(shared) / len(mine.keys() | theirs.keys()) if shared else closeness
+        if best is None or score > best[0]:
+            best = (score, other, [name for key, name in mine.items() if key in shared])
+    if best is None:
+        return None
+    _, other, shared = best
+    return {"name": other.name or other.login, "photo": _photo(other), "points": float(totals[other.pk]), "shared": shared}
+
+
 def my_year(person):
     year = recap_year()
     club = approved(date__year=year)
@@ -196,11 +227,11 @@ def my_year(person):
     attendance = _attendance(person.attendance_records.filter(date__year=year).values_list("status", flat=True))
 
     # Место показываем только тем, кто в верхней половине: итоги года должны радовать
-    totals = list(club.filter(volunteer__in=club_members()).values("volunteer").annotate(total=Sum("earned"))
-                  .filter(total__gt=0).values_list("total", flat=True))
+    totals = dict(club.filter(volunteer__in=club_members()).values("volunteer").annotate(total=Sum("earned"))
+                  .filter(total__gt=0).values_list("volunteer", "total"))
     top_percent = None
     if points > 0 and len(totals) >= 10:
-        percent = max(1, round((sum(t > points for t in totals) + 1) * 100 / len(totals)))
+        percent = max(1, round((sum(t > points for t in totals.values()) + 1) * 100 / len(totals)))
         top_percent = percent if percent <= 50 else None
 
     best = max(months, key=lambda m: m["points"])
@@ -216,7 +247,8 @@ def my_year(person):
                                 "title_en": tasks[0]["task__title_en"] or tasks[0]["task__title"],
                                 "count": tasks[0]["count"]} or None,
         "visits": attendance["came"],
-        "teams": list(_directions(person).values()) + [c.title for c in person.volunteer_commands.all()],
+        "teams": list(_groups(person).values()),
+        "soulmate": _soulmate(person, points, totals),
         "persona": _persona(reports, tasks, months, attendance) if reports or attendance["came"] else None,
         "top_percent": top_percent,
         "club": {

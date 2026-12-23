@@ -136,6 +136,23 @@ class MyYearTests(StatsTestCase):
         self.assertEqual(self.get(people[9], self.url).json()["top_percent"], 10)
         self.assertIsNone(self.get(people[0], self.url).json()["top_percent"])
 
+    def test_soulmate_has_close_points_and_shared_teams(self):
+        design = Command.objects.create(title="Дизайн")
+        twin, same_points, same_team = (self.person("twin", self.sport), self.person("points", self.media),
+                                        self.person("team", self.sport))
+        design.volunteers.add(self.anna, twin)
+        for person, points in ((self.anna, 20), (twin, 19), (same_points, 20), (same_team, 3), (self.president, 20)):
+            self.report(person, points_awarded=points)
+        self.assertEqual(self.get(self.anna, self.url).json()["soulmate"],
+                         {"name": "Twin", "photo": "", "points": 19, "shared": ["Спорт", "Дизайн"]})
+
+    def test_no_soulmate_when_nobody_is_alike(self):
+        self.report(self.anna, points_awarded=20)
+        self.assertIsNone(self.get(self.anna, self.url).json()["soulmate"])
+        self.report(self.person("far", self.media), points_awarded=2)
+        self.assertIsNone(self.get(self.anna, self.url).json()["soulmate"])
+        self.assertIsNone(self.get(self.bek, self.url).json()["soulmate"])  # своих баллов ещё нет
+
     def test_newcomer_without_reports(self):
         data = self.get(self.anna, self.url).json()
         self.assertEqual((data["points"], data["reports"], data["favourite"], data["persona"], data["best_month"]),
