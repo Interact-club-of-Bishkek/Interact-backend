@@ -1,6 +1,5 @@
 from datetime import timedelta
 
-from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -97,7 +96,7 @@ class MeetingViewSet(viewsets.GenericViewSet):
         if is_management(self.request.user):
             return people
         directions = VolunteerDirection.objects.filter(responsible=self.request.user)
-        return people.filter(Q(direction__in=directions) | Q(responsible_for_directions__in=directions)).distinct()
+        return people.filter(direction__in=directions).distinct()
 
     def _check_manager(self):
         user = self.request.user
@@ -132,14 +131,13 @@ class MeetingViewSet(viewsets.GenericViewSet):
         groups = {d.pk: {"direction": d.name, "going": [], "not_going": [], "silent": []} for d in directions}
         no_direction = {"direction": "Без направления", "going": [], "not_going": [], "silent": []}
 
-        people = self._my_people(meeting).prefetch_related("direction", "responsible_for_directions")
+        people = self._my_people(meeting).prefetch_related("direction")
         for person in people.order_by("name", "login"):
             answer = answers.get(person.pk)
             column = "silent" if answer is None else "going" if answer.will_attend else "not_going"
             row = {"name": person.name or person.login, "reason": answer.reason if answer else ""}
-            # Кто состоит в нескольких направлениях, виден в каждом. Куратор — в том, за которое отвечает
-            ids = {d.pk for d in (*person.direction.all(), *person.responsible_for_directions.all())}
-            own = [groups[pk] for pk in groups if pk in ids]
+            # Кто состоит в нескольких направлениях, виден в каждом из них
+            own = [groups[d.pk] for d in person.direction.all() if d.pk in groups]
             for group in own or [no_direction]:
                 group[column].append(row)
 

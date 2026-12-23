@@ -193,10 +193,12 @@
         
         <section id="hero-section" class="relative w-full aspect-video min-h-[300px] flex flex-col justify-center overflow-hidden bg-black transition-all duration-500 border-b border-white/5">
             <div class="absolute inset-0 z-0">
-                <div id="hero-bg" class="w-full h-full bg-cover bg-center bg-no-repeat transition-opacity duration-1000" style="opacity: 0.85;"></div>
+                <!-- Фото без текста видно целиком, а поля вокруг него закрывает оно же, размытое -->
+                <div id="hero-bg-blur" class="absolute inset-0 bg-cover bg-center scale-110 blur-xl opacity-50 hidden"></div>
+                <div id="hero-bg" class="relative w-full h-full bg-cover bg-center bg-no-repeat transition-opacity duration-1000" style="opacity: 0.85;"></div>
                 
-                <div class="absolute inset-0 bg-black/15 z-10 pointer-events-none"></div>
-                <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent z-20 pointer-events-none"></div>
+                <div data-hero-shade class="absolute inset-0 bg-black/15 z-10 pointer-events-none"></div>
+                <div data-hero-shade class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent z-20 pointer-events-none"></div>
             </div>
 
             <div class="container mx-auto px-4 md:px-12 relative z-30 flex flex-col items-center text-center md:items-start md:text-left pt-6 md:pt-0">
@@ -577,7 +579,6 @@
 
             // --- 1. SLIDER JS ---
             const elBgBlur = document.getElementById('hero-bg-blur');
-            const elBgMain = document.getElementById('hero-bg-main');
 
             const elBadgeContainer = document.getElementById('hero-badge-container');
             const elBadge = document.getElementById('hero-badge');
@@ -607,11 +608,17 @@
                 
                 setTimeout(() => {
                     const slide = slidesData[currentSlide];
+                    const hasButton = Boolean(slide.button_text && slide.button_url);
+                    const photoOnly = !(slide.title || slide.description || slide.badge || hasButton);
                     
                     if (slide.image) {
-                        elBg.style.backgroundImage = `url('${slide.image}')`;
-                        elBg.style.backgroundSize = 'cover';
-                        elBg.style.backgroundPosition = 'center center';
+                        const image = `url(${JSON.stringify(slide.image)})`;
+                        elBg.style.backgroundImage = image;
+                        elBgBlur.style.backgroundImage = image;
+                        elBgBlur.classList.toggle('hidden', !photoOnly);
+                        elBg.style.backgroundSize = photoOnly ? 'contain' : 'cover';
+                        // На телефоне баннер выше фото: прижимаем вниз, чтобы его не закрывала шапка
+                        elBg.style.backgroundPosition = photoOnly ? 'center bottom' : 'center center';
                     }
 
                     document.getElementById('hero-title').textContent = slide.title || '';
@@ -621,7 +628,7 @@
                     const link = document.getElementById('hero-link');
                     link.textContent = slide.button_text || '';
                     link.href = slide.button_url || '#';
-                    link.classList.toggle('hidden', !slide.button_text);
+                    link.classList.toggle('hidden', !hasButton);
                     document.getElementById('hero-badge-container').classList.toggle('hidden', !slide.badge);
                     
                     const dots = document.getElementById('hero-dots').querySelectorAll('button');
@@ -631,7 +638,9 @@
                             : 'w-2 md:w-3 h-1 bg-white/20 rounded-full transition-all duration-300';
                     });
                     
-                    elBg.style.opacity = '0.85'; 
+                    // Затемнение нужно только под текст
+                    document.querySelectorAll('[data-hero-shade]').forEach((shade) => shade.classList.toggle('hidden', photoOnly));
+                    elBg.style.opacity = photoOnly ? '1' : '0.85';
                     elContent.style.opacity = '1';
                     elContent.style.transform = 'translateY(0)';
                 }, 300);

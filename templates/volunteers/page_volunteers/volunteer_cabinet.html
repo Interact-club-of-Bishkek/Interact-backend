@@ -189,6 +189,7 @@
     {% include "volunteers/_auth.html" %}
     {% include "volunteers/_meetings.html" %}
     {% include "volunteers/_notifications.html" %}
+    {% include "volunteers/_year.html" %}
 </head>
 <body class="flex flex-col min-h-screen bg-base">
 
@@ -402,6 +403,7 @@
         <main class="flex-1 flex justify-center p-4 md:p-8 overflow-y-auto w-full relative">
             
             <div id="tab-tasks" class="w-full max-w-6xl space-y-8 block animate-fade-in">
+                <button type="button" data-year-open hidden class="yr-banner"><span data-year-label></span><i class="fas fa-play" aria-hidden="true"></i></button>
                 <div data-meetings-answer></div>
                 <div class="flex justify-between items-end mb-6 pl-2">
                     <div>
@@ -951,6 +953,8 @@
             document.querySelector('[data-notifications]').dataset.notifications = lang;
             if (window.renderNotifications) renderNotifications();
             document.querySelector('[data-snow-toggle]').dataset.snowToggle = lang;
+            document.querySelector('[data-year-open]').dataset.yearOpen = lang;
+            if (window.renderYear) renderYear();
             if (window.renderSnow) renderSnow();
             document.querySelectorAll('[data-pwa-label]').forEach(el => { el.innerText = t.installApp; });
             if(document.getElementById('t-sync')) document.getElementById('t-sync').innerText = t.sync;

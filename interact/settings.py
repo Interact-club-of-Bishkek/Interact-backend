@@ -81,6 +81,7 @@ INSTALLED_APPS = [
     'custom_admin',
     'password_reset',
     'notifications',
+    'stats',
     'meetings',
 ]
 

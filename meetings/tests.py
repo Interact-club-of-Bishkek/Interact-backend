@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 
 from directions.models import VolunteerDirection
 from meetings.models import Meeting, MeetingResponse
+from notifications.services import club_members
 from users.models import Volunteer
 
 
@@ -68,8 +69,16 @@ class MeetingTests(TestCase):
             self.assertEqual(resp.status_code, 400)
 
     def test_invited_people(self):
-        self.assertEqual(set(self.meeting().invited()), {self.anna, self.bek, self.curator})
-        self.assertEqual(set(self.meeting(direction=self.sport).invited()), {self.anna, self.curator})
+        self.assertEqual(set(self.meeting().invited()), {self.anna, self.bek})
+        self.assertEqual(set(self.meeting(direction=self.sport).invited()), {self.anna})
+
+    def test_curators_are_not_invited_but_get_other_messages(self):
+        self.curator.direction.add(self.sport)
+        meeting = self.meeting(direction=self.sport)
+        self.assertNotIn(self.curator, meeting.invited())
+        self.assertEqual(self.api(self.curator).get("/api/meetings/").json(), [])
+        self.assertEqual(self.respond(self.curator, meeting, will_attend=True).status_code, 403)
+        self.assertIn(self.curator, club_members(self.sport.pk))
 
     # --- ответ ---
 
@@ -109,7 +118,7 @@ class MeetingTests(TestCase):
             return {"name": name, "reason": reason}
 
         sport = {"direction": "Спорт", "going": [], "not_going": [row("Anna", "Экзамен")],
-                 "silent": [row("Curator")]}
+                 "silent": []}
         self.assertEqual(self.api(self.president).get(url).json(), [
             {"direction": "Медиа", "going": [row("Bek")], "not_going": [], "silent": []},
             sport,
@@ -118,7 +127,7 @@ class MeetingTests(TestCase):
         self.assertEqual(self.api(self.curator).get(url).json(), [sport])
 
         counts = self.api(self.curator).get("/api/meetings/manage/").json()[0]
-        self.assertEqual((counts["going"], counts["not_going"], counts["silent"]), (0, 1, 1))
+        self.assertEqual((counts["going"], counts["not_going"], counts["silent"]), (0, 1, 0))
 
     def test_person_in_two_directions_is_listed_in_both_but_counted_once(self):
         self.anna.direction.add(self.media)

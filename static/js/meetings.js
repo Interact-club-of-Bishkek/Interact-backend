@@ -1,10 +1,9 @@
 /* Собрания в кабинетах.
  *
- * <div data-meetings-answer></div>          — карточки «буду / не буду» (кабинет волонтёра, панель куратора)
+ * <div data-meetings-answer></div>          — карточки «буду / не буду» (кабинет волонтёра)
  * <div data-meetings-manage></div>          — списки ответов (куратор направления)
  * <div data-meetings-manage="create"></div> — то же и форма объявления с отменой (президент)
  *
- * С атрибутом data-pending-only показываются только собрания, на которые человек ещё не ответил.
  * data-meetings-answer="en" включает английские подписи; после смены языка вызовите renderMeetings().
  * Нужен auth.js. Весь текст из базы вставляется через textContent.
  */
@@ -64,9 +63,7 @@
     function renderAnswers() {
         if (!answerBox) return;
         const lang = answerBox.dataset.meetingsAnswer === 'en' ? 'en' : 'ru';
-        const shown = answerBox.hasAttribute('data-pending-only')
-            ? meetings.filter((meeting) => meeting.is_open && !meeting.my_answer) : meetings;
-        answerBox.replaceChildren(...shown.map((meeting) => answerCard(meeting, lang)));
+        answerBox.replaceChildren(...meetings.map((meeting) => answerCard(meeting, lang)));
     }
 
     function answerCard(meeting, lang) {
@@ -245,7 +242,7 @@
             field('Для кого', 'direction', direction),
             field('Описание (не обязательно)', 'description', Object.assign(el('textarea'), { rows: 3, maxLength: 1000 })),
             error, submit,
-            el('p', 'mt-muted', 'Время бишкекское. Уведомление придёт всем, кто включил его в приложении.'));
+            el('p', 'mt-muted', 'Время бишкекское. Собрание увидят волонтёры, кураторам оно не приходит.'));
 
         form.addEventListener('submit', async (event) => {
             event.preventDefault();

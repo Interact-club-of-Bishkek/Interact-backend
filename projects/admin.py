@@ -58,9 +58,21 @@ class PartnerAdmin(admin.ModelAdmin):
 
 @admin.register(HeroSlide)
 class HeroSlideAdmin(admin.ModelAdmin):
-    list_display = ('title', 'badge', 'is_active', 'order')
+    list_display = ('__str__', 'photo', 'is_active', 'order')
     list_editable = ('is_active', 'order')
     search_fields = ('title', 'description')
+    readonly_fields = ('photo',)
+    fieldsets = (
+        (None, {"fields": ("image", "photo", "is_active", "order")}),
+        ("Текст поверх фото (не обязательно)", {"fields": ("badge", "title", "description")}),
+        ("Кнопка (не обязательно)", {"fields": ("button_text", "button_url")}),
+    )
+
+    @admin.display(description="Как выглядит")
+    def photo(self, obj):
+        if obj.image:
+            return format_html('<img src="{}" alt="" style="width: 160px; height: auto; border-radius: 6px;">', obj.image.url)
+        return "-"
 
 @admin.register(TeamMember)
 class TeamMemberAdmin(admin.ModelAdmin):

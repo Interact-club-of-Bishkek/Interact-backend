@@ -77,6 +77,7 @@ urlpatterns = [
     path('', include('password_reset.urls')),  # Сброс пароля по почте
     path('', include('notifications.urls')),   # Push-уведомления
     path('', include('meetings.urls')),        # Собрания
+    path('', include('stats.urls')),           # Статистика и итоги года
 
     # ------------------ Swagger ------------------
     re_path(r'^swagger(?P<format>\.json|\.yaml)$', schema_view.without_ui(cache_timeout=0), name='schema-json'),
