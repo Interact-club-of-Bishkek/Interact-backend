@@ -175,8 +175,12 @@ def _persona(reports, tasks, months, attendance):
         return "always"
     if reports >= 30:
         return "engine"
+    if sum(m["points"] > 0 for m in months) >= 8:
+        return "evergreen"
     if len(tasks) >= 6:
         return "master"
+    if reports >= 5 and tasks[0]["count"] >= reports * 0.6:
+        return "guru"
     total = sum(m["points"] for m in months)
     if reports >= 4 and total > 0 and max(m["points"] for m in months) > total / 2:
         return "sprinter"

@@ -153,6 +153,21 @@ class MyYearTests(StatsTestCase):
         self.assertIsNone(self.get(self.anna, self.url).json()["soulmate"])
         self.assertIsNone(self.get(self.bek, self.url).json()["soulmate"])  # своих баллов ещё нет
 
+    def test_persona_depends_on_the_year(self):
+        def persona():
+            return self.get(self.anna, self.url).json()["persona"]
+        self.report(self.anna, date(2026, 1, 9))
+        self.assertEqual(persona(), "heart")
+        for month in range(2, 6):
+            self.report(self.anna, date(2026, month, 9))
+        self.assertEqual(persona(), "guru")
+        for month in range(6, 9):
+            self.report(self.anna, date(2026, month, 9))
+        self.assertEqual(persona(), "evergreen")
+        for _ in range(22):
+            self.report(self.anna)
+        self.assertEqual(persona(), "engine")
+
     def test_newcomer_without_reports(self):
         data = self.get(self.anna, self.url).json()
         self.assertEqual((data["points"], data["reports"], data["favourite"], data["persona"], data["best_month"]),
