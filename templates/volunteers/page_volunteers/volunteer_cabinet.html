@@ -185,6 +185,7 @@
         }
         .animate-fade-in { animation: fadeIn 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
     </style>
+    {% include "pwa/_head.html" %}
 </head>
 <body class="flex flex-col min-h-screen bg-base">
 
@@ -360,6 +361,12 @@
                         <span id="t-navCurator">Кабинет Куратора</span>
                     </a>
                 </nav>
+
+                <div data-pwa-only hidden>
+                    <button type="button" data-pwa-install id="installApp" class="mt-8 w-full p-4 rounded-2xl border border-soft text-muted font-bold text-sm">
+                        <i class="fas fa-mobile-alt mr-2"></i><span id="installAppText"></span>
+                    </button>
+                </div>
 
                 <div class="mt-8 flex bg-input border border-soft rounded-2xl p-1 self-center w-full max-w-[200px]">
                     <div class="lang-btn active flex-1 text-center" id="lang-ru" onclick="setLang('ru')">RU</div>
@@ -845,7 +852,7 @@
                 editProfile: "Настройки", profName: "Имя", profPhone: "Телефон",
                 profEmail: "Email", profPhoto: "Аватар", save: "Сохранить",
                 saveSuccess: "Сохранено!", saveErr: "Ошибка сохранения",
-                logout: "Выход", cancel: "Удалить",
+                logout: "Выход", installApp: "Установить приложение", cancel: "Удалить",
                 cancelConfirm: "Вы уверены, что хотите отменить этот отчет?", cancelSuccess: "Удалено",
                 prefTitle: "Выбор направлений", prefDesc: "Выберите ровно 4 направления:",
                 prefMax: "Лимит: 4 направления", prefSave: "Сохранить",
@@ -873,7 +880,7 @@
                 editProfile: "Settings", profName: "Name", profPhone: "Phone",
                 profEmail: "Email", profPhoto: "Avatar", save: "Save",
                 saveSuccess: "Saved!", saveErr: "Save Error",
-                logout: "Logout", cancel: "Delete",
+                logout: "Logout", installApp: "Install the app", cancel: "Delete",
                 cancelConfirm: "Confirm report deletion.", cancelSuccess: "Deleted",
                 prefTitle: "Directions", prefDesc: "Select 4 directions:",
                 prefMax: "Limit: 4 directions", prefSave: "Save",
@@ -926,6 +933,8 @@
             document.getElementById('t-profPhoto').innerText = t.profPhoto;
             document.getElementById('t-save').innerText = t.save;
             document.getElementById('t-logout').innerText = t.logout;
+            document.getElementById('installApp').dataset.pwaInstall = lang;
+            document.getElementById('installAppText').innerText = t.installApp;
             if(document.getElementById('t-sync')) document.getElementById('t-sync').innerText = t.sync;
             document.getElementById('taskComm').placeholder = t.placeComm;
             document.getElementById('t-prefTitle').innerText = t.prefTitle;

@@ -9,6 +9,7 @@ from rest_framework import permissions
 from drf_yasg.views import get_schema_view
 from drf_yasg import openapi
 from django.contrib.sitemaps.views import sitemap
+from .pwa import manifest, offline_page, service_worker
 from .robots import robots_txt
 from .sitemaps import ProjectSitemap, StaticViewSitemap # Импортируем наш класс из файла sitemaps.py
 # Импорты только для роутера
@@ -53,6 +54,11 @@ urlpatterns = [
     path('sitemap.xml', sitemap, {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
 
     path('robots.txt', robots_txt, name='robots-txt'),
+
+    # Приложение на телефон (PWA). sw.js обязан лежать в корне, иначе он не увидит остальные страницы.
+    path('manifest.webmanifest', manifest, name='pwa-manifest'),
+    path('sw.js', service_worker, name='pwa-sw'),
+    path('offline/', offline_page, name='pwa-offline'),
 
     # Подключаем роутер (ViewSet'ы)
     path('api/', include(router.urls)),

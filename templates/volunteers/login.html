@@ -61,6 +61,7 @@
         .toast.error { border-color: #ef4444; }
         .toast.success { border-color: #22c55e; }
     </style>
+    {% include "pwa/_head.html" %}
 </head>
 <body>
     
@@ -118,6 +119,11 @@
             </div>
             <div id="forgotWrap" class="mt-3 text-center">
                 <p onclick="showReset()" class="link-text m-0 inline-block text-xs" id="forgotLink">Забыли пароль?</p>
+            </div>
+            <div data-pwa-only hidden>
+                <button type="button" data-pwa-install id="installApp" class="mt-6 w-full py-3 rounded-2xl border border-white/10 text-sm font-semibold text-gray-300">
+                    <i class="fas fa-mobile-alt mr-2"></i><span id="installAppText">Установить приложение</span>
+                </button>
             </div>
         </div>
 
@@ -295,7 +301,8 @@
                 appSuccess: "Анкета сохранена!",
                 errorAccess: "Ошибка доступа",
                 errorNet: "Ошибка сети",
-                selectDir: "Выберите направление!"
+                selectDir: "Выберите направление!",
+                installApp: "Установить приложение"
             },
             en: {
                 loginTitle: "Sign In",
@@ -320,7 +327,8 @@
                 appSuccess: "Profile saved!",
                 errorAccess: "Access denied",
                 errorNet: "Network error",
-                selectDir: "Please select a direction!"
+                selectDir: "Please select a direction!",
+                installApp: "Install the app"
             }
         };
 
@@ -338,6 +346,9 @@
             document.getElementById('userPass').placeholder = t.passPlace;
             document.getElementById('tosLabel').innerText = t.tosLabel;
             document.getElementById('btn-auth-text').innerText = isLogin ? t.loginBtn : t.regNextBtn;
+
+            document.getElementById('installApp').dataset.pwaInstall = lang;
+            document.getElementById('installAppText').innerText = t.installApp;
 
             document.getElementById('app-title').innerText = t.appTitle;
             document.getElementById('fullName').placeholder = t.namePlace;
