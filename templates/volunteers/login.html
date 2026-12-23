@@ -61,6 +61,7 @@
         .toast.error { border-color: #ef4444; }
         .toast.success { border-color: #22c55e; }
     </style>
+    {% include "volunteers/_auth.html" %}
 </head>
 <body>
     
@@ -216,42 +217,8 @@
         let isRegistrationOpen = true; // Глобальный статус регистрации
         let currentLang = localStorage.getItem('lang') || 'ru';
 
-        async function apiFetch(url, options = {}) {
-            let access = localStorage.getItem('access');
-            if (!options.headers) options.headers = {};
-            if (access) options.headers['Authorization'] = `Bearer ${access}`;
-            
-            let res = await fetch(url, options);
-            
-            if (res.status === 401) {
-                const refresh = localStorage.getItem('refresh');
-                if (refresh) {
-                    try {
-                        const refreshRes = await fetch('/api/token/refresh/', { 
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ refresh })
-                        });
-                        
-                        if (refreshRes.ok) {
-                            const data = await refreshRes.json();
-                            localStorage.setItem('access', data.access);
-                            options.headers['Authorization'] = `Bearer ${data.access}`;
-                            res = await fetch(url, options);
-                        } else {
-                            doLogout();
-                        }
-                    } catch (e) { doLogout(); }
-                } else {
-                    doLogout();
-                }
-            }
-            return res;
-        }
-
         function doLogout() {
-            localStorage.removeItem('access');
-            localStorage.removeItem('refresh');
+            clearSession();
         }
 
         // --- 1. ФУНКЦИЯ ПРОВЕРКИ СТАТУСА РЕГИСТРАЦИИ С БЭКЕНДА ---
@@ -579,7 +546,7 @@
         async function checkSession() {
             if (!localStorage.getItem('access')) return;
             try {
-                const res = await apiFetch('/api/profile/');
+                const res = await authFetch('/api/profile/');
                 if (res.ok) {
                     localStorage.setItem('access', data.access);
                     if (data.refresh) localStorage.setItem('refresh', data.refresh);
@@ -650,7 +617,7 @@
                 }
         
                 // 2. Загружаем направления
-                const res = await apiFetch('/api/discovery/');
+                const res = await authFetch('/api/discovery/');
                 const data = await res.json();
                 const optionsList = document.getElementById('optionsList');
                 optionsList.innerHTML = '';
@@ -687,7 +654,7 @@
                 };
 
                 // Делаем PATCH запрос для обновления данных ТЕКУЩЕГО пользователя
-                const res = await apiFetch('/api/profile/', {
+                const res = await authFetch('/api/profile/', {
                     method: 'PATCH',
                     headers: {
                         'Content-Type': 'application/json'
@@ -715,7 +682,7 @@
             if (!access) return;
 
             try {
-                const res = await apiFetch('/api/profile/');
+                const res = await authFetch('/api/profile/');
                 if (res.ok) {
                     const userData = await res.json();
                     navigateUser(userData, false); // Сразу пускаем в кабинет без показа формы входа

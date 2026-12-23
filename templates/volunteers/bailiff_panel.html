@@ -54,6 +54,7 @@
         /* Модальное окно */
         #taskModal { background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); }
     </style>
+    {% include "volunteers/_auth.html" %}
 </head>
 <body>
     <div id="toast-container"></div>
@@ -252,8 +253,8 @@
 
             try {
                 const [uRes, dRes] = await Promise.all([
-                    fetch(API.profile, { headers: { 'Authorization': `Bearer ${token}` } }),
-                    fetch(API.discovery, { headers: { 'Authorization': `Bearer ${token}` } })
+                    authFetch(API.profile, { headers: { 'Authorization': `Bearer ${token}` } }),
+                    authFetch(API.discovery, { headers: { 'Authorization': `Bearer ${token}` } })
                 ]);
                 
                 if(uRes.status === 401) { logout(); return; }
@@ -313,7 +314,7 @@
             changesBuffer = {}; updateChangesUI();
 
             try {
-                const res = await fetch(`${API.attendance}month_journal/?direction_id=${dirId}&month=${monthStr}`, {
+                const res = await authFetch(`${API.attendance}month_journal/?direction_id=${dirId}&month=${monthStr}`, {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 const data = await res.json();
@@ -336,7 +337,7 @@
 
             try {
                 // 🔥 ТЕПЕРЬ ССЫЛКА ВЕДЕТ НА EXCEL ЭНДПОИНТ
-                const res = await fetch('/api/attendance/download_all_stats_excel/', {
+                const res = await authFetch('/api/attendance/download_all_stats_excel/', {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 
@@ -381,7 +382,7 @@
             statsGlobalData = [];
 
             try {
-                const res = await fetch(API.stats, {
+                const res = await authFetch(API.stats, {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 
@@ -551,7 +552,7 @@
 
             try {
                 // Отправляем PATCH запрос на сервер с новыми баллами
-                const res = await fetch(`/api/activities/${submissionId}/`, {
+                const res = await authFetch(`/api/activities/${submissionId}/`, {
                     method: 'PATCH',
                     headers: { 
                         'Authorization': `Bearer ${token}`,
@@ -592,7 +593,7 @@
             const { submissionId, dirId, volId, volName } = taskToDelete;
 
             try {
-                const res = await fetch(`/api/activities/${submissionId}/`, {
+                const res = await authFetch(`/api/activities/${submissionId}/`, {
                     method: 'DELETE',
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
@@ -813,7 +814,7 @@
             }
 
             try {
-                const res = await fetch(`${API.attendance}mark_bulk/`, {
+                const res = await authFetch(`${API.attendance}mark_bulk/`, {
                     method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify({ direction_id: parseInt(dirId), records: records })
                 });
@@ -830,7 +831,7 @@
             finally { btn.innerHTML = 'Сохранить (<span id="changesCount">0</span>)'; btn.disabled = false; }
         }
 
-        function logout() { localStorage.removeItem('access'); if(window.location.pathname !== '/login/') window.location.href = '/login/'; }
+        function logout() { clearSession(); if(window.location.pathname !== '/login/') window.location.href = '/login/'; }
         function showToast(msg, type='info') {
             const t = document.createElement('div'); t.className = `toast ${type==='error'?'border-red-500':'border-green-500'}`;
             t.innerHTML = `<span>${msg}</span>`; document.getElementById('toast-container').appendChild(t);

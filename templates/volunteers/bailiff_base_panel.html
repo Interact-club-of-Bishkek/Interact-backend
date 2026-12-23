@@ -49,6 +49,7 @@
         .vol-card { display: flex; align-items: center; gap: 12px; padding: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); border-radius: 12px; transition: 0.2s; }
         .vol-card:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.15); }
     </style>
+    {% include "volunteers/_auth.html" %}
 </head>
 <body>
     <div id="toast-container"></div>
@@ -167,7 +168,7 @@
         async function init() {
             if(!token) return location.href = '/login/';
             try {
-                const uRes = await fetch(API.profile, { headers: { 'Authorization': `Bearer ${token}` } });
+                const uRes = await authFetch(API.profile, { headers: { 'Authorization': `Bearer ${token}` } });
                 if(uRes.status === 401) { logout(); return; }
                 const user = await uRes.json();
 
@@ -175,7 +176,7 @@
                     alert('Нет доступа'); location.href='/'; return;
                 }
 
-                const dRes = await fetch(API.discovery, { headers: { 'Authorization': `Bearer ${token}` } });
+                const dRes = await authFetch(API.discovery, { headers: { 'Authorization': `Bearer ${token}` } });
                 const disc = await dRes.json();
                 allDirections = disc.all_directions || disc.directions || [];
 
@@ -186,7 +187,7 @@
 
         async function fetchDistributionData() {
             try {
-                const distRes = await fetch(API.apply, { headers: { 'Authorization': `Bearer ${token}` } });
+                const distRes = await authFetch(API.apply, { headers: { 'Authorization': `Bearer ${token}` } });
                 if (distRes.ok) {
                     const distData = await distRes.json();
                     if (distData.distribution && distData.distribution.length > 0) {
@@ -278,7 +279,7 @@
             document.getElementById('emptyState').classList.add('hidden');
             
             try {
-                const res = await fetch(API.generate, { headers: { 'Authorization': `Bearer ${token}` } });
+                const res = await authFetch(API.generate, { headers: { 'Authorization': `Bearer ${token}` } });
                 const data = await res.json();
                 
                 if(res.ok) {
@@ -436,7 +437,7 @@
             document.getElementById('loader').classList.remove('hidden');
 
             try {
-                const res = await fetch(API.apply, {
+                const res = await authFetch(API.apply, {
                     method: 'POST',
                     headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify({ action: action, mapping: mapping })
@@ -460,7 +461,7 @@
             }
         }
 
-        function logout() { localStorage.removeItem('access'); location.href='/login/'; }
+        function logout() { clearSession(); location.href='/login/'; }
         function showToast(msg, type='info') {
             const t = document.createElement('div');
             t.className = `toast border-${type==='error'?'red':'primary'}`;

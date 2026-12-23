@@ -186,6 +186,8 @@
         .animate-fade-in { animation: fadeIn 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
     </style>
     {% include "pwa/_head.html" %}
+    {% include "volunteers/_auth.html" %}
+    {% include "volunteers/_meetings.html" %}
 </head>
 <body class="flex flex-col min-h-screen bg-base">
 
@@ -251,6 +253,9 @@
                 <div><label class="text-xs font-bold text-muted uppercase tracking-widest block mb-2 ml-2" id="t-profPhoto">Фото профиля</label><input type="file" id="profPhoto" class="input-smooth p-3 text-sm" accept="image/*"></div>
                 <div class="pt-6 flex flex-col gap-3">
                     <button onclick="saveProfile()" id="saveProfileBtn" class="btn-smooth w-full flex justify-center items-center gap-2"><i class="fas fa-check"></i> <span id="t-save">Сохранить</span></button>
+                    <div data-push-only hidden>
+                        <button type="button" data-push-toggle class="w-full p-4 rounded-2xl border border-soft text-main font-bold text-sm"><i class="fas fa-bell mr-2"></i><span data-push-label></span></button>
+                    </div>
                     <div data-pwa-only hidden>
                         <button type="button" data-pwa-install class="w-full p-4 rounded-2xl border border-soft text-main font-bold text-sm">
                             <i class="fas fa-mobile-alt mr-2"></i><span data-pwa-label></span>
@@ -367,8 +372,11 @@
                     </a>
                 </nav>
 
+                <div data-push-only hidden>
+                    <button type="button" data-push-toggle class="mt-8 w-full p-4 rounded-2xl border border-soft text-main font-bold text-sm"><i class="fas fa-bell mr-2"></i><span data-push-label></span></button>
+                </div>
                 <div data-pwa-only hidden>
-                    <button type="button" data-pwa-install class="mt-8 w-full p-4 rounded-2xl border border-soft text-muted font-bold text-sm">
+                    <button type="button" data-pwa-install class="mt-3 w-full p-4 rounded-2xl border border-soft text-muted font-bold text-sm">
                         <i class="fas fa-mobile-alt mr-2"></i><span data-pwa-label></span>
                     </button>
                 </div>
@@ -383,6 +391,7 @@
         <main class="flex-1 flex justify-center p-4 md:p-8 overflow-y-auto w-full relative">
             
             <div id="tab-tasks" class="w-full max-w-6xl space-y-8 block animate-fade-in">
+                <div data-meetings-answer></div>
                 <div class="flex justify-between items-end mb-6 pl-2">
                     <div>
                         <span class="text-[11px] font-black text-primary uppercase tracking-widest block mb-1" id="t-tasksSub">Доступные вам</span>
@@ -812,29 +821,6 @@
         let userPreferredDirs = [];
         let appData = { my_direction: [], my_commands: [], available_tasks: [], history: [], sponsors: [], miniteams: [] };
 
-        async function apiFetch(url, options = {}) {
-            let access = localStorage.getItem('access');
-            if (!options.headers) options.headers = {};
-            if (access) options.headers['Authorization'] = `Bearer ${access}`;
-            
-            let res = await fetch(url, options);
-            if (res.status === 401) {
-                const refresh = localStorage.getItem('refresh');
-                if (refresh) {
-                    try {
-                        const refreshRes = await fetch('/api/token/refresh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh }) });
-                        if (refreshRes.ok) {
-                            const data = await refreshRes.json();
-                            localStorage.setItem('access', data.access);
-                            options.headers['Authorization'] = `Bearer ${data.access}`;
-                            res = await fetch(url, options);
-                        } else logout();
-                    } catch (e) { logout(); }
-                } else logout();
-            }
-            return res;
-        }
-
         const translations = {
             ru: {
                 navTasks: "Задания", navCabinet: "Мой Кабинет", navCurator: "Кабинет Куратора",
@@ -939,6 +925,10 @@
             document.getElementById('t-save').innerText = t.save;
             document.getElementById('t-logout').innerText = t.logout;
             document.querySelectorAll('[data-pwa-install]').forEach(el => { el.dataset.pwaInstall = lang; });
+            document.querySelectorAll('[data-push-toggle]').forEach(el => { el.dataset.pushToggle = lang; });
+            if (window.renderPush) renderPush();
+            document.querySelector('[data-meetings-answer]').dataset.meetingsAnswer = lang;
+            if (window.renderMeetings) renderMeetings();
             document.querySelectorAll('[data-pwa-label]').forEach(el => { el.innerText = t.installApp; });
             if(document.getElementById('t-sync')) document.getElementById('t-sync').innerText = t.sync;
             document.getElementById('taskComm').placeholder = t.placeComm;
@@ -1244,7 +1234,7 @@
             }
         }
 
-        function logout() { localStorage.removeItem('access'); localStorage.removeItem('refresh'); location.href = '/login/'; }
+        function logout() { return logoutTo('/login/'); }
         
         function openProfileModal() {
             if (currentUser) {
@@ -1268,7 +1258,7 @@
             const fileInput = document.getElementById('profPhoto');
             if (fileInput.files.length > 0) formData.append('image', fileInput.files[0]);
             try {
-                const res = await apiFetch('/api/profile/', { method: 'PATCH', body: formData });
+                const res = await authFetch('/api/profile/', { method: 'PATCH', body: formData });
                 if (res.ok) { showToast(t.saveSuccess); closeProfileModal(); init(); } else showToast(t.saveErr, "error");
             } catch (e) { showToast(t.toastErr, "error"); } finally { btn.innerHTML = originalText; btn.disabled = false; }
         }
@@ -1460,7 +1450,7 @@
         // --- НОВАЯ ФУНКЦИЯ НАЗНАЧЕНИЯ ВОЛОНТЕРА ---
         async function assignSponsorToVolunteer(sponsorId, volunteerId) {
             try {
-                const res = await apiFetch(`/api/sponsors/${sponsorId}/assign_volunteer/`, {
+                const res = await authFetch(`/api/sponsors/${sponsorId}/assign_volunteer/`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ volunteer_id: volunteerId || null })
@@ -1605,7 +1595,7 @@
                     }
                 }
         
-                const profRes = await apiFetch('/api/profile/', { method: 'PATCH', body: formData });
+                const profRes = await authFetch('/api/profile/', { method: 'PATCH', body: formData });
                 if (!profRes.ok) {
                     let msg = "Ошибка обновления профиля";
                     try { const err = await profRes.json(); const first = Object.values(err)[0]; msg = Array.isArray(first) ? first[0] : (err.detail || msg); } catch (_) {}
@@ -1613,7 +1603,7 @@
                 }
         
                 if (!obEmailOnly) try {
-                    await apiFetch('/api/preferences/', { 
+                    await authFetch('/api/preferences/', { 
                         method: 'POST', 
                         headers: { 'Content-Type': 'application/json' }, 
                         body: JSON.stringify({ directions: obPreferredDirs !== null ? [obPreferredDirs] : [] }) 
@@ -1639,11 +1629,11 @@
             document.getElementById('taskDate').value = new Date().toISOString().split('T')[0];
             try {
                 const [uRes, dRes, hRes, pRes, mtRes] = await Promise.all([ 
-                    apiFetch('/api/profile/'), 
-                    apiFetch('/api/discovery/'), 
-                    apiFetch('/api/activities/'), 
-                    apiFetch('/api/preferences/'),
-                    apiFetch('/api/miniteams/') 
+                    authFetch('/api/profile/'), 
+                    authFetch('/api/discovery/'), 
+                    authFetch('/api/activities/'), 
+                    authFetch('/api/preferences/'),
+                    authFetch('/api/miniteams/') 
                 ]);
                 if (uRes.status === 401 || dRes.status === 401) return logout();
                 if (!uRes.ok || !dRes.ok || !hRes.ok) throw new Error("Server Error");
@@ -1656,7 +1646,7 @@
                 }
 
                 try {
-                    const spRes = await apiFetch('/api/sponsors/');
+                    const spRes = await authFetch('/api/sponsors/');
                     if(spRes.ok) {
                         const spData = await spRes.json();
                         appData.sponsors = spData.results ? spData.results : spData;
@@ -1752,7 +1742,7 @@
             btn.disabled = true;
 
             try {
-                const res = await apiFetch(`/api/sponsors/${taskId}/update_status/`, { 
+                const res = await authFetch(`/api/sponsors/${taskId}/update_status/`, { 
                     method: 'PATCH', 
                     headers: { 'Content-Type': 'application/json' }, 
                     body: JSON.stringify({ status: newStatus, comment: newComment }) 
@@ -1910,7 +1900,7 @@
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'; btn.disabled = true;
 
             try {
-                const res = await apiFetch('/api/sponsors/', {
+                const res = await authFetch('/api/sponsors/', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ 
@@ -1937,7 +1927,7 @@
         async function deleteSponsorBasist(id) {
             if(!confirm("Вы уверены, что хотите удалить этого спонсора из базы?")) return;
             try {
-                const res = await apiFetch(`/api/sponsors/${id}/`, { method: 'DELETE' });
+                const res = await authFetch(`/api/sponsors/${id}/`, { method: 'DELETE' });
                 if (res.ok || res.status === 204) {
                     showToast("Спонсор удален");
                     init();
@@ -1970,7 +1960,7 @@
             const btn = document.getElementById('btnSavePref'), originalText = btn.innerHTML, t = translations[currentLang];
             btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i>'; btn.disabled = true;
             try {
-                const res = await apiFetch('/api/preferences/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ directions: userPreferredDirs }) });
+                const res = await authFetch('/api/preferences/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ directions: userPreferredDirs }) });
                 if (res.ok) showToast(t.prefSavedToast, "success"); else { const data = await res.json(); showToast(data.error || t.toastErr, "error"); }
             } catch (e) { showToast(t.toastErr, "error"); } finally { btn.innerHTML = originalText; btn.disabled = false; }
         }
@@ -2174,7 +2164,7 @@
             document.getElementById('confirmCancelBtn').onclick = async () => {
                 const btn = document.getElementById('confirmCancelBtn'); btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i>'; btn.disabled = true;
                 try {
-                    const res = await apiFetch(`/api/activities/${id}/`, { method: 'DELETE' });
+                    const res = await authFetch(`/api/activities/${id}/`, { method: 'DELETE' });
                     if (res.ok || res.status === 204) { showToast(t.cancelSuccess); closeCancelModal(); init(); } else showToast("Error", "error");
                 } catch (e) { showToast("Network Error", "error"); } finally { btn.innerHTML = 'Удалить'; btn.disabled = false; }
             };
@@ -2190,7 +2180,7 @@
             const payload = { task: taskId, date: document.getElementById('taskDate').value, description: document.getElementById('taskComm').value, command: cId, direction: dId, quantity: qty };
             if (pts > 0) payload.points_awarded = parseFloat(pts.toFixed(1));
             try {
-                const res = await apiFetch('/api/activities/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                const res = await authFetch('/api/activities/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
                 if(res.ok) { showToast(t.toastSent); document.getElementById('taskComm').value = ""; document.getElementById('taskQty').value = 1; updateCalc(); init(); } 
                 else showToast(t.toastFail, "error");
             } catch (e) { showToast(t.toastErr, "error"); } finally { btn.innerHTML = originalText; btn.disabled = false; }

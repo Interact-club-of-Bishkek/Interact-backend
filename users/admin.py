@@ -1,4 +1,5 @@
 from logs.audit import audited_update
+from notifications.services import notify_points_awarded
 from django.db.models import Q, TextField
 from django.db.models.functions import Cast
 from django.contrib import admin
@@ -231,7 +232,10 @@ class ActivitySubmissionAdmin(admin.ModelAdmin):
 
     @admin.action(description="✅ Одобрить")
     def approve_selected(self, request, queryset):
-        queryset.filter(status='pending').update(status='approved')
+        ids = list(queryset.filter(status='pending').values_list('pk', flat=True))
+        approved = ActivitySubmission.objects.filter(pk__in=ids)
+        approved.update(status='approved')
+        notify_points_awarded(approved.select_related('task'))
 
     @admin.action(description="❌ Отклонить")
     def reject_selected(self, request, queryset):

@@ -80,6 +80,8 @@ INSTALLED_APPS = [
     'commands',
     'custom_admin',
     'password_reset',
+    'notifications',
+    'meetings',
 ]
 
 SITE_ID = 1
@@ -199,6 +201,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'interact.context_processors.site_url',
                 'interact.pwa.pwa_context',
+                'notifications.services.push_context',
             ],
         },
     },
@@ -227,7 +230,10 @@ SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(days=1),    # Основной токен живет 1 день
     "REFRESH_TOKEN_LIFETIME": timedelta(days=14),  # Токен обновления живет 14 дней
     "ROTATE_REFRESH_TOKENS": True,                 # Выдавать новый refresh при обновлении
-    "BLACKLIST_AFTER_ROTATION": True,              # Блокировать старые токены
+    # Старый refresh не блокируем: если связь оборвалась или страницу закрыли в момент продления,
+    # новый токен не дойдёт до телефона, и человека выкинет из кабинета. Старый сам истечёт через 14 дней.
+    "BLACKLIST_AFTER_ROTATION": False,
+    "CHECK_REVOKE_TOKEN": True,                    # Смена пароля завершает вход на всех устройствах
 }
 
 AUTH_USER_MODEL = 'users.Volunteer'
@@ -348,3 +354,8 @@ EMAIL_BACKEND = (
     'django.core.mail.backends.smtp.EmailBackend' if EMAIL_HOST
     else 'django.core.mail.backends.console.EmailBackend'
 )
+
+
+# Push-уведомления в приложении. Ключ создаёт `manage.py generate_vapid_key`; пока он пуст, уведомления выключены.
+VAPID_PRIVATE_KEY = os.getenv('VAPID_PRIVATE_KEY', '')
+VAPID_CONTACT = os.getenv('VAPID_CONTACT', 'mailto:info@interact-club.kg')  # куда писать push-серверам при проблемах

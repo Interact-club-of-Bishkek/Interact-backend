@@ -8,6 +8,7 @@ from rest_framework.routers import DefaultRouter
 from rest_framework import permissions
 from drf_yasg.views import get_schema_view
 from drf_yasg import openapi
+from rest_framework_simplejwt.views import TokenRefreshView
 from django.contrib.sitemaps.views import sitemap
 from .pwa import manifest, offline_page, service_worker
 from .robots import robots_txt
@@ -60,6 +61,9 @@ urlpatterns = [
     path('sw.js', service_worker, name='pwa-sw'),
     path('offline/', offline_page, name='pwa-offline'),
 
+    # Продление входа: кабинеты обращаются сюда сами, когда суточный токен истёк (static/js/auth.js)
+    path('api/token/refresh/', TokenRefreshView.as_view(), name='token-refresh'),
+
     # Подключаем роутер (ViewSet'ы)
     path('api/', include(router.urls)),
 
@@ -71,6 +75,8 @@ urlpatterns = [
     path('', include('commands.urls')),   # Commands
     path('', include('custom_admin.urls')),   # admin
     path('', include('password_reset.urls')),  # Сброс пароля по почте
+    path('', include('notifications.urls')),   # Push-уведомления
+    path('', include('meetings.urls')),        # Собрания
 
     # ------------------ Swagger ------------------
     re_path(r'^swagger(?P<format>\.json|\.yaml)$', schema_view.without_ui(cache_timeout=0), name='schema-json'),

@@ -5,4 +5,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Interact">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    {% if PUSH_PUBLIC_KEY %}<meta name="push-key" content="{{ PUSH_PUBLIC_KEY }}">{% endif %}
     <script src="{% static 'js/pwa.js' %}?v={{ PWA_VERSION }}" defer></script>
+    <script src="{% static 'js/push.js' %}?v={{ PWA_VERSION }}" defer></script>

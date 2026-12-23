@@ -155,6 +155,8 @@
         .sidebar-open { transform: translateX(0) !important; }
     </style>
     {% include "pwa/_head.html" %}
+    {% include "volunteers/_auth.html" %}
+    {% include "volunteers/_meetings.html" %}
 </head>
 <body>
     <div id="toast-container"></div>
@@ -181,11 +183,15 @@
             </button>
             <button onclick="switchTab('apps')" id="side_apps" class="side-btn"><i class="fas fa-rocket w-6 text-center"></i> Набор в команды</button>
             <button onclick="switchTab('sponsors')" id="side_sponsors" class="side-btn"><i class="fas fa-headset w-6 text-center"></i> База спонсоров</button>
+            <button onclick="switchTab('meetings')" id="side_meetings" class="side-btn"><i class="fas fa-calendar-check w-6 text-center"></i> Собрания</button>
         </nav>
         <div class="p-6 border-t border-white/5">
             <div class="text-left mb-4">
                 <p class="text-[9px] text-gray-500 uppercase font-black">Управление</p>
                 <p id="managedTeamsLabelSide" class="text-gray-300 font-bold text-xs italic uppercase truncate">Загрузка...</p>
+            </div>
+            <div data-push-only hidden>
+                <button type="button" data-push-toggle class="w-full btn-glass py-3 px-6 mb-3 text-xs font-bold uppercase"><i class="fas fa-bell mr-2"></i><span data-push-label></span></button>
             </div>
             <div data-pwa-only hidden>
                 <button type="button" data-pwa-install class="w-full btn-glass py-3 px-6 mb-3 text-xs font-bold uppercase"><i class="fas fa-mobile-alt mr-2"></i>Установить приложение</button>
@@ -212,6 +218,12 @@
                 <p id="managedTeamsLabel" class="text-white font-bold text-sm italic uppercase truncate max-w-[300px]">Загрузка...</p>
             </div>
         </header>
+
+        <div data-meetings-answer data-pending-only></div>
+
+        <div id="secMeetings" class="hidden section-view">
+            <div data-meetings-manage></div>
+        </div>
 
         <div id="secReq" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 section-view">
             <div class="col-span-full flex justify-center py-20"><i class="fas fa-circle-notch loader-spin text-4xl text-primary/50"></i></div>
@@ -592,9 +604,13 @@
             vols: 'Волонтеры',
             miniteams: 'Мини борд',
             apps: 'Набор в команды',
-            sponsors: 'База спонсоров'
+            sponsors: 'База спонсоров',
+            meetings: 'Собрания'
         };;
         document.getElementById('pageTitle').innerText = titles[tab];
+        document.querySelector('[data-meetings-answer]').toggleAttribute('data-pending-only', tab !== 'meetings');
+        renderMeetings();
+        if (tab === 'meetings') loadMeetings();
 
         document.querySelectorAll('.section-view').forEach(s => s.classList.add('hidden'));
         document.getElementById(`sec${tab.charAt(0).toUpperCase()+tab.slice(1)}`).classList.remove('hidden');
@@ -608,7 +624,7 @@
     async function init() {
         if (!token) return location.href = '/login/';
         try {
-            const res = await fetch(API.profile, { headers: { 'Authorization': `Bearer ${token}` } });
+            const res = await authFetch(API.profile, { headers: { 'Authorization': `Bearer ${token}` } });
             if (res.status === 401) return logout();
             state.user = await res.json();
             
@@ -633,12 +649,12 @@
         try {
             const h = { 'Authorization': `Bearer ${token}` };
             const [sub, vol, cmd, app, mt, sp] = await Promise.all([
-                fetch(API.submissions + '?limit=1000', { headers: h }).then(r => r.json()),
-                fetch(API.volunteers + '?limit=1000', { headers: h }).then(r => r.json()),
-                fetch(API.commands + '?limit=1000', { headers: h }).then(r => r.json()),
-                fetch(API.apps + '?limit=1000', { headers: h }).then(r => r.json()),
-                fetch(API.miniteams, { headers: h }).then(r => r.ok ? r.json() : []), 
-                fetch(API.sponsors, { headers: h }).then(r => r.ok ? r.json() : [])
+                authFetch(API.submissions + '?limit=1000', { headers: h }).then(r => r.json()),
+                authFetch(API.volunteers + '?limit=1000', { headers: h }).then(r => r.json()),
+                authFetch(API.commands + '?limit=1000', { headers: h }).then(r => r.json()),
+                authFetch(API.apps + '?limit=1000', { headers: h }).then(r => r.json()),
+                authFetch(API.miniteams, { headers: h }).then(r => r.ok ? r.json() : []), 
+                authFetch(API.sponsors, { headers: h }).then(r => r.ok ? r.json() : [])
             ]);
 
             state.submissions = Array.isArray(sub) ? sub : (sub.results || []);
@@ -787,7 +803,7 @@
         btn.innerText = "Загрузка..."; btn.disabled = true;
 
         try {
-            const res = await fetch(`${API.miniteams}${currentMtRoleTeamId}/assign_member/`, {
+            const res = await authFetch(`${API.miniteams}${currentMtRoleTeamId}/assign_member/`, {
                 method: 'POST',
                 headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ volunteer_id: volId, role: role })
@@ -803,7 +819,7 @@
         if(!volId) return showToast("Выберите волонтера!", "error");
         if(!confirm("Исключить волонтера из мини-команды?")) return;
 
-        const res = await fetch(`${API.miniteams}${currentMtRoleTeamId}/remove_member/`, {
+        const res = await authFetch(`${API.miniteams}${currentMtRoleTeamId}/remove_member/`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ volunteer_id: volId }) 
@@ -965,7 +981,7 @@
         if(vol) payload.assigned_volunteer = vol;
 
         try {
-            const res = await fetch(API.sponsors, {
+            const res = await authFetch(API.sponsors, {
                 method: 'POST',
                 headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -989,7 +1005,7 @@
     async function deleteSponsor(id) {
         if(!confirm("Вы уверены, что хотите удалить спонсора? Это действие необратимо.")) return;
         try {
-            const res = await fetch(`${API.sponsors}${id}/`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` }});
+            const res = await authFetch(`${API.sponsors}${id}/`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` }});
             if(res.ok || res.status === 204) { showToast("Спонсор удален"); loadAllData(); } 
             else { showToast("Ошибка удаления", "error"); }
         } catch(e) { showToast("Ошибка сети", "error"); }
@@ -1052,7 +1068,7 @@
         btn.innerText = "Загрузка..."; btn.disabled = true;
 
         try {
-            const res = await fetch(`${API.sponsors}${currentAssignSponsorId}/assign_volunteer/`, {
+            const res = await authFetch(`${API.sponsors}${currentAssignSponsorId}/assign_volunteer/`, {
                 method: 'PATCH',
                 headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ volunteer_id: volId || null }) // Отправляем volunteer_id, как требует бэкенд
@@ -1117,7 +1133,7 @@
         btn.innerText = "Создание..."; btn.disabled = true;
 
         try {
-            const res = await fetch(API.miniteams, {
+            const res = await authFetch(API.miniteams, {
                 method: 'POST',
                 headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ title: title, leader: leaderId }) 
@@ -1355,7 +1371,7 @@
         if (!deleteTarget.volId || !deleteTarget.cmdId) return;
         const btn = document.getElementById('btnConfirmDelete'); btn.innerText = 'Удаление...'; btn.disabled = true;
         try {
-            const res = await fetch(`/commands/${deleteTarget.cmdId}/remove-volunteer/`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ volunteer_id: deleteTarget.volId }) });
+            const res = await authFetch(`/commands/${deleteTarget.cmdId}/remove-volunteer/`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ volunteer_id: deleteTarget.volId }) });
             if(res.ok) { showToast(`🗑️ Участник удален`); closeDeleteModal(); setTimeout(loadAllData, 500); } 
             else { const d = await res.json(); showToast(d.error || 'Ошибка удаления', 'error'); btn.innerText = 'Ошибка'; }
         } catch(e) { showToast('Ошибка сети', 'error'); btn.innerText = 'Ошибка'; }
@@ -1371,7 +1387,7 @@
         if (!points || points <= 0) return showToast('Укажите сумму баллов', 'error');
         const btn = document.getElementById('btnConfirmPenalty'); btn.innerText = 'Списание...'; btn.disabled = true;
         try {
-            const res = await fetch(`/api/curator/penalty/`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ volunteer_id: penaltyTargetId, points: points, reason: reason }) });
+            const res = await authFetch(`/api/curator/penalty/`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ volunteer_id: penaltyTargetId, points: points, reason: reason }) });
             if (res.ok) { showToast(`⚠️ Баллы списаны`); closePenaltyModal(); setTimeout(loadAllData, 500); } 
             else if (res.status === 401) { showToast('Сессия истекла. Перезайдите в аккаунт', 'error'); } 
             else { const d = await res.json(); showToast(d.error || 'Ошибка', 'error'); btn.disabled = false; btn.innerText = 'Повторить'; }
@@ -1407,7 +1423,7 @@
         if (selectedVolIds.size === 0) return;
         const idsArray = Array.from(selectedVolIds), btn = document.getElementById('bulkAddBtn'); btn.innerText = 'Загрузка...'; btn.disabled = true;
         try {
-            const res = await fetch(`/commands/${cmdId}/add-volunteer/`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ volunteer_ids: idsArray }) });
+            const res = await authFetch(`/commands/${cmdId}/add-volunteer/`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ volunteer_ids: idsArray }) });
             if (res.ok) { showToast(`✅ Успешно добавлено участников: ${idsArray.length}`); closeSearchModal(); setTimeout(loadAllData, 500); } 
             else { const data = await res.json(); showToast(data.error || 'Ошибка при добавлении', 'error'); btn.disabled = false; updateBulkBtn(); }
         } catch (e) { showToast('Ошибка сети', 'error'); btn.disabled = false; updateBulkBtn(); }
@@ -1557,7 +1573,7 @@
     async function acceptApp(id) {
         try {
             const btn = document.getElementById('approveAppBtn'); btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Сохранение...';
-            const res = await fetch(`${API.apps}${id}/accept/`, { method: 'PATCH', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'accepted' }) });
+            const res = await authFetch(`${API.apps}${id}/accept/`, { method: 'PATCH', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'accepted' }) });
             if (res.ok) { showToast('Заявка принята в команду'); const app = state.apps.find(a => a.id === id); if (app) app.status = 'accepted'; state.appsView.splice(state.currentAppIndex, 1); document.getElementById('cntPending').innerText = parseInt(document.getElementById('cntPending').innerText) - 1; document.getElementById('cntAccepted').innerText = parseInt(document.getElementById('cntAccepted').innerText) + 1; if (state.appsView.length === 0) { closeModal(); filterAndRenderApps(); } else { if (state.currentAppIndex >= state.appsView.length) state.currentAppIndex = state.appsView.length - 1; updateModalContent(); filterAndRenderApps(); } }
         } catch(e){ console.error(e); }
     }
@@ -1571,14 +1587,14 @@
             body.points_awarded = pointsInput ? parseFloat(pointsInput.value) : defaultPoints;
             if (isNaN(body.points_awarded)) return showToast("⚠️ Ошибка в баллах", "error");
         }
-        fetch(`${API.submissions}${id}/`, { method: 'PATCH', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(res => { if (res.ok) { showToast('Успешно обновлено'); loadAllData(); } else { showToast('Ошибка при обновлении', 'error'); } });
+        authFetch(`${API.submissions}${id}/`, { method: 'PATCH', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(res => { if (res.ok) { showToast('Успешно обновлено'); loadAllData(); } else { showToast('Ошибка при обновлении', 'error'); } });
     }
 
     // 🔥 ОБНОВЛЕНО: Функция для массового принятия заявок со стороны клиента
     async function approveAllMy() {
         if (!confirm("Принять все ожидающие баллы одним кликом?")) return;
         try {
-            const res = await fetch(API.submissions + 'approve_all/', {
+            const res = await authFetch(API.submissions + 'approve_all/', {
                 method: 'POST',
                 headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
             });
@@ -1610,7 +1626,7 @@
     }
 
     function closeModal() { document.getElementById('modal').classList.add('hidden'); document.body.style.overflow = 'auto'; }
-    function logout() { localStorage.removeItem('access'); location.href='/login/'; }
+    function logout() { return logoutTo('/login/'); }
     function showToast(msg, type = 'success') { const toast = document.createElement('div'); toast.className = `toast show ${type === 'error' ? 'border-red-500' : ''}`; toast.innerHTML = `<i class="fas ${type === 'error' ? 'fa-exclamation-circle text-red-500' : 'fa-check-circle text-primary'} text-xl"></i> <span class="font-bold text-sm">${msg}</span>`; document.getElementById('toast-container').appendChild(toast); setTimeout(() => toast.remove(), 3000); }
 
     init();

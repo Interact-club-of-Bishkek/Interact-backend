@@ -270,15 +270,19 @@ class ActivitySubmission(models.Model):
     def save(self, *args, **kwargs):
         # Пересчитываем при любом изменении: статус, баллы, количество, задание, волонтёр.
         # Раньше пересчёт был только при смене статуса, и правка баллов терялась.
-        old_volunteer_id = None
+        old_volunteer_id = old_status = None
         if self.pk:
-            old_volunteer_id = (
-                ActivitySubmission.objects.filter(pk=self.pk).values_list('volunteer_id', flat=True).first()
+            old_volunteer_id, old_status = (
+                ActivitySubmission.objects.filter(pk=self.pk).values_list('volunteer_id', 'status').first()
+                or (None, None)
             )
 
         super().save(*args, **kwargs)
 
         recalc_points_for({self.volunteer_id, old_volunteer_id})
+        if self.status == 'approved' and old_status != 'approved':
+            from notifications.services import notify_points_awarded
+            notify_points_awarded([self])
 
     def delete(self, *args, **kwargs):
         vol_id = self.volunteer_id

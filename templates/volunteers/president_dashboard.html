@@ -39,6 +39,8 @@
         ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 10px; }
         ::-webkit-scrollbar-thumb:hover { background: var(--primary); }
     </style>
+    {% include "volunteers/_auth.html" %}
+    {% include "volunteers/_meetings.html" %}
 </head>
 <body class="flex h-screen overflow-hidden relative">
 
@@ -63,6 +65,9 @@
                 <i class="fas fa-hands-helping w-5"></i> Набор волонтеров
             </button>
             <div class="text-[10px] font-black uppercase tracking-widest text-gray-600 px-5 mt-6 mb-2">Управление</div>
+            <button onclick="switchTab('meetings')" id="tab-meetings" class="side-btn">
+                <i class="fas fa-calendar-check w-5"></i> Собрания
+            </button>
             <button onclick="switchTab('members')" id="tab-members" class="side-btn">
                 <i class="fas fa-user-cog w-5"></i> Волонтёры
             </button>
@@ -132,6 +137,11 @@
 
         <section id="sec-volunteers" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-6 pb-20 hidden">
             <div class="col-span-full text-center py-20 text-gray-500"><i class="fas fa-circle-notch fa-spin text-3xl"></i></div>
+        </section>
+
+        <!-- Собрания -->
+        <section id="sec-meetings" class="pb-20 hidden">
+            <div data-meetings-manage="create"></div>
         </section>
 
         <!-- Управление волонтёрами -->
@@ -241,7 +251,7 @@
             if (!state.token) { location.href = '/login/'; return; } 
             
             try {
-                const res = await fetch(API.profile, { headers: { 'Authorization': `Bearer ${state.token}` } });
+                const res = await authFetch(API.profile, { headers: { 'Authorization': `Bearer ${state.token}` } });
                 if (res.ok) {
                     const user = await res.json();
                     state.meId = user.id;
@@ -256,8 +266,8 @@
             const h = { 'Authorization': `Bearer ${state.token}` };
             try {
                 const [cmdRes, volRes] = await Promise.all([
-                    fetch(API.commandsApps + '?limit=1000', { headers: h }),
-                    fetch(API.volunteersApps + '?limit=1000', { headers: h })
+                    authFetch(API.commandsApps + '?limit=1000', { headers: h }),
+                    authFetch(API.volunteersApps + '?limit=1000', { headers: h })
                 ]);
 
                 if (cmdRes.status === 401 || volRes.status === 401) { logout(); return; }
@@ -529,7 +539,7 @@
             const bodyData = isVol ? { status: newStatus } : { status: 'accepted' };
             
             try {
-                const res = await fetch(url, {
+                const res = await authFetch(url, {
                     method: 'PATCH',
                     headers: { 'Authorization': `Bearer ${state.token}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify(bodyData)
@@ -577,7 +587,7 @@
                 url += `?slug=${state.filterValue}`;
             }
 
-            fetch(url, {
+            authFetch(url, {
                 method: 'GET',
                 headers: { 'Authorization': `Bearer ${state.token}` }
             })
@@ -605,16 +615,19 @@
             state.activeTab = tab;
             state.filterValue = 'all';
             
-            ['commands', 'volunteers', 'members', 'settings'].forEach(t => {
+            ['commands', 'volunteers', 'meetings', 'members', 'settings'].forEach(t => {
                 document.getElementById('tab-' + t).classList.toggle('active', tab === t);
                 document.getElementById('sec-' + t).classList.toggle('hidden', tab !== t);
             });
 
-            const isManageTab = tab === 'members' || tab === 'settings';
+            const isManageTab = ['meetings', 'members', 'settings'].includes(tab);
             document.getElementById('appControls').classList.toggle('hidden', isManageTab);
             if (isManageTab) {
-                document.getElementById('pageTitle').innerText = tab === 'members' ? 'Волонтёры' : 'Настройки сайта';
-                if (tab === 'members') loadMembers(true); else loadSettings();
+                const titles = { meetings: 'Собрания', members: 'Волонтёры', settings: 'Настройки сайта' };
+                document.getElementById('pageTitle').innerText = titles[tab];
+                if (tab === 'meetings') loadMeetings();
+                else if (tab === 'members') loadMembers(true);
+                else loadSettings();
                 if (window.innerWidth < 768) closeSidebar();
                 return;
             }
@@ -704,7 +717,7 @@
                 offset: members.offset, limit: 50
             });
             try {
-                const res = await fetch(`/api/president/volunteers/?${params}`, { headers: authJson() });
+                const res = await authFetch(`/api/president/volunteers/?${params}`, { headers: authJson() });
                 if (res.status === 401) { logout(); return; }
                 if (res.status === 403) { showToast('Нет прав: раздел для президента и администраторов', 'error'); return; }
                 const data = await res.json();
@@ -766,7 +779,7 @@
 
         async function updateMember(id, patch) {
             try {
-                const res = await fetch(`/api/president/volunteers/${id}/`, {
+                const res = await authFetch(`/api/president/volunteers/${id}/`, {
                     method: 'PATCH', headers: authJson(), body: JSON.stringify(patch)
                 });
                 const data = await res.json().catch(() => ({}));
@@ -782,7 +795,7 @@
 
         async function loadSettings() {
             try {
-                const res = await fetch('/api/president/settings/', { headers: authJson() });
+                const res = await authFetch('/api/president/settings/', { headers: authJson() });
                 if (res.status === 401) { logout(); return; }
                 if (res.status === 403) { showToast('Нет прав: раздел для президента и администраторов', 'error'); return; }
                 renderSettings((await res.json()).settings);
@@ -805,7 +818,7 @@
 
         async function saveSetting(key, value) {
             try {
-                const res = await fetch('/api/president/settings/', {
+                const res = await authFetch('/api/president/settings/', {
                     method: 'PATCH', headers: authJson(), body: JSON.stringify({ [key]: value })
                 });
                 const data = await res.json().catch(() => ({}));
@@ -836,8 +849,7 @@
         }
 
         function logout() {
-            localStorage.removeItem('access');
-            localStorage.removeItem('refresh');
+            clearSession();
             location.href = '/login/';
         }
 

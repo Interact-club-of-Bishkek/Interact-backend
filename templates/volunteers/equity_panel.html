@@ -56,6 +56,7 @@
         #toast-container { position: fixed; top: 20px; right: 20px; z-index: 2000; }
         .toast { padding: 12px 20px; border-radius: 12px; background: #1e293b; border-left: 4px solid var(--primary); color: white; margin-bottom: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
     </style>
+    {% include "volunteers/_auth.html" %}
 </head>
 <body>
     <div id="toast-container"></div>
@@ -110,7 +111,7 @@
             
             try {
                 // 1. Проверяем юзера
-                const uRes = await fetch(API.profile, { headers: { 'Authorization': `Bearer ${token}` } });
+                const uRes = await authFetch(API.profile, { headers: { 'Authorization': `Bearer ${token}` } });
                 if(uRes.status === 401) { logout(); return; }
                 const user = await uRes.json();
 
@@ -120,7 +121,7 @@
                 }
 
                 // 2. Грузим направления
-                const dRes = await fetch(API.discovery, { headers: { 'Authorization': `Bearer ${token}` } });
+                const dRes = await authFetch(API.discovery, { headers: { 'Authorization': `Bearer ${token}` } });
                 const disc = await dRes.json();
                 renderDirections(disc.all_directions);
 
@@ -142,7 +143,7 @@
             document.getElementById('equityTable').classList.add('hidden');
 
             try {
-                const res = await fetch(`${API.equity}board/?direction_id=${dirId}`, {
+                const res = await authFetch(`${API.equity}board/?direction_id=${dirId}`, {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 const volunteers = await res.json();
@@ -233,7 +234,7 @@
         async function toggleCard(volId, action) {
             // Оптимистичное обновление UI можно сделать, но проще перезагрузить данные
             try {
-                const res = await fetch(`${API.equity}toggle_card/`, {
+                const res = await authFetch(`${API.equity}toggle_card/`, {
                     method: 'POST',
                     headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify({ volunteer_id: volId, action: action })
@@ -252,7 +253,7 @@
             }
         }
 
-        function logout() { localStorage.removeItem('access'); location.href='/login/'; }
+        function logout() { clearSession(); location.href='/login/'; }
         function showToast(msg, type='info') {
             const t = document.createElement('div');
             t.className = `toast border-${type==='error'?'red':'green'}-500`;

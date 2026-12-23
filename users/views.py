@@ -45,6 +45,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
 from interact.permissions import is_management, is_submission_reviewer
+from notifications.services import notify_points_awarded
 
 from projects.models import Project, TeamMember
 from directions.models import VolunteerDirection
@@ -364,6 +365,7 @@ class CuratorSubmissionViewSet(viewsets.ModelViewSet):
             audited_update(qs, status='approved')
             # update() не вызывает save(), поэтому баллы пересчитываем сами
             recalc_points_for(volunteer_ids)
+            notify_points_awarded(ActivitySubmission.objects.filter(id__in=pending_ids).select_related('task'))
         return Response({"message": f"Успешно принято отчетов: {count}", "count": count})
     
 class RecruitmentApplicationListCreateView(generics.ListCreateAPIView):

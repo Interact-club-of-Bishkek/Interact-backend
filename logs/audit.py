@@ -25,7 +25,7 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 _local = threading.local()
 
-TRACKED_APPS = {"users", "commands", "directions", "projects", "teatre"}
+TRACKED_APPS = {"users", "commands", "directions", "projects", "teatre", "meetings"}
 # Переписка с ИИ-чатом — не изменения данных, а поток сообщений
 EXCLUDED_MODELS = {"users.chatsession", "users.chatmessage"}
 # Служебные поля, которые меняются сами и только засоряют журнал
