@@ -7,11 +7,9 @@
     <title>{% if project %}{{ project.name }} | Interact Club of Bishkek{% else %}Проект не найден{% endif %}</title>
     
     {% if project %}
-    <meta name="description" content="Подробности проекта '{{ project.name }}'. Цели, результаты и фотоотчет волонтерской деятельности клуба в Бишкеке.">
+    <meta name="description" content="{{ project.title|striptags|truncatechars:160 }}">
     <meta property="og:title" content="{{ project.name }} | Interact Club Project">
-    {% if project.image %}
-    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{{ project.image.url }}">
-    {% endif %}
+    {% if project.image %}{% include "main_page/_seo.html" with og_image=project.image.url %}{% else %}{% include "main_page/_seo.html" %}{% endif %}
     {% endif %}
     
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-7Z6NZE9HKP"></script>

@@ -4,8 +4,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Волонтёрство | Interact Club of Bishkek</title>
-    <meta name="description" content="Хочешь стать частью большой семьи волонтеров? Узнай, как вступить в Interact Club of Bishkek, развивай лидерские навыки и помогай обществу вместе с нами.">
+    <title>Волонтёрство в Бишкеке: как стать волонтёром | Interact Club</title>
+    <meta name="description" content="Как стать волонтёром в Бишкеке: заполни анкету Interact Club of Bishkek. Волонтёрство для школьников и студентов, опыт не нужен. Благотворительные и экологические проекты.">
+    <meta property="og:title" content="Волонтёрство в Бишкеке: как стать волонтёром">
+    <meta property="og:description" content="Заполни анкету и присоединяйся к волонтёрам Interact Club of Bishkek.">
+    {% include "main_page/_seo.html" %}
+
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-7Z6NZE9HKP"></script>
+    <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+
+    gtag('config', 'G-7Z6NZE9HKP');
+    </script>
     
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -157,7 +169,7 @@
             <div class="absolute inset-0 bg-black/50 md:bg-black/40 z-10"></div>
             <img src="{% static 'img/new_volunteer.webp' %}" class="absolute inset-0 w-full h-full object-cover opacity-60 md:opacity-50" alt="Volunteers Team">
             <div class="container mx-auto px-4 md:px-6 relative z-20 text-center reveal active pt-10 md:pt-0">
-                <h1 class="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-header font-bold uppercase mb-4 text-white drop-shadow-2xl">Волонтёрство</h1>
+                <h1 class="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-header font-bold uppercase mb-4 text-white drop-shadow-2xl">Волонтёрство в Бишкеке</h1>
                 <p class="max-w-2xl mx-auto text-gray-200 text-sm md:text-lg font-light leading-relaxed px-2">
                     Interact Club of Bishkek открыт для партнёрства, новых идей и единомышленников. Вместе мы стремимся создавать будущее.
                 </p>
@@ -205,6 +217,27 @@
                                 <button onclick="document.getElementById('volunteer-slider').scrollBy({left: 300, behavior: 'smooth'})" class="w-10 h-10 border border-white/10 rounded-full hover:bg-royal-blue transition"><i class="fas fa-chevron-right"></i></button>
                             </div>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Как стать волонтёром -->
+        <section class="pb-12 md:pb-20 bg-black">
+            <div class="container mx-auto px-4 md:px-6 reveal">
+                <h2 class="text-3xl md:text-5xl font-header font-bold uppercase mb-6 md:mb-10 text-white leading-tight">Как стать волонтёром в Бишкеке</h2>
+                <div class="grid md:grid-cols-3 gap-4 md:gap-6">
+                    <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-8">
+                        <h3 class="text-xl md:text-2xl font-header font-bold mb-3 text-white">Кому подойдёт</h3>
+                        <p class="text-gray-400 text-sm md:text-base leading-relaxed">Школьникам и студентам Бишкека, которые хотят помогать другим, найти друзей и попробовать себя в организации проектов. Опыт не нужен: важны желание, инициатива и ответственность.</p>
+                    </div>
+                    <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-8">
+                        <h3 class="text-xl md:text-2xl font-header font-bold mb-3 text-white">Как вступить</h3>
+                        <p class="text-gray-400 text-sm md:text-base leading-relaxed">Заполни анкету волонтёра на этой странице и пройди собеседование. Если набор сейчас закрыт, следи за анонсами в нашем Instagram и Telegram.</p>
+                    </div>
+                    <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-8">
+                        <h3 class="text-xl md:text-2xl font-header font-bold mb-3 text-white">Чем занимаются волонтёры</h3>
+                        <p class="text-gray-400 text-sm md:text-base leading-relaxed">Помогают детским домам, домам престарелых, людям с ОВЗ и малоимущим семьям, проводят благотворительные турниры, мастер-классы и экологические акции.</p>
                     </div>
                 </div>
             </div>
@@ -278,7 +311,7 @@
             <div class="container mx-auto px-4 md:px-6 reveal">
                 <h2 class="text-3xl md:text-5xl font-header font-bold uppercase text-center mb-8 md:mb-12">Часто задаваемые вопросы</h2>
                 <div id="faq-container" class="max-w-3xl mx-auto space-y-2">
-                    <div class="text-center text-gray-500 text-sm">Загрузка вопросов...</div>
+                    {% include "main_page/_faq.html" %}
                 </div>
             </div>
         </section>
@@ -388,7 +421,6 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            const apiFaqUrl = '/api/faqs/';
             const apiYearResultsUrl = '/api/year-results/';
 
             // --- 1. МОБИЛЬНОЕ МЕНЮ ---
@@ -411,30 +443,6 @@
             }
 
             // --- 2. FAQ И СТАТИСТИКА (График) ---
-            async function loadFAQ() {
-                try {
-                    const res = await fetch(apiFaqUrl);
-                    if (!res.ok) throw new Error('Failed to load');
-                    const faqs = await res.json();
-                    const container = document.getElementById('faq-container');
-                    if(faqs.length > 0) {
-                        container.innerHTML = faqs.map(f => `
-                            <div class="border-b border-white/20 py-4 cursor-pointer group" onclick="toggleAccordion(this)">
-                                <div class="flex justify-between items-center gap-4">
-                                    <h3 class="text-sm md:text-xl font-bold font-body group-hover:text-light-blue transition text-left">${f.question}</h3>
-                                    <div class="w-6 h-6 md:w-8 md:h-8 flex items-center justify-center flex-shrink-0">
-                                        <i class="fas fa-plus text-sm md:text-lg text-gray-500 group-hover:text-white transition-transform duration-300"></i>
-                                    </div>
-                                </div>
-                                <div class="accordion-content">
-                                    <p class="pt-3 text-gray-400 font-body leading-relaxed text-xs md:text-base">${f.answer}</p>
-                                </div>
-                            </div>
-                        `).join('');
-                    } else { container.innerHTML = ''; }
-                } catch (e) { console.error('FAQ error', e); }
-            }
-
             async function loadChartStats() {
                 try {
                     const response = await fetch(apiYearResultsUrl);
@@ -731,7 +739,6 @@
             }
 
             // Инициализация
-            loadFAQ();
             loadChartStats();
             loadRecruitmentForm();
 
