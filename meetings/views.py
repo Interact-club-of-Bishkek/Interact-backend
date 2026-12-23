@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -97,7 +98,7 @@ class MeetingViewSet(viewsets.GenericViewSet):
         if is_management(self.request.user):
             return people
         directions = VolunteerDirection.objects.filter(responsible=self.request.user)
-        return people.filter(direction__in=directions).distinct()
+        return people.filter(Q(direction__in=directions) | Q(responsible_for_directions__in=directions)).distinct()
 
     def _check_manager(self):
         user = self.request.user
@@ -123,13 +124,24 @@ class MeetingViewSet(viewsets.GenericViewSet):
         self._check_manager()
         meeting = get_object_or_404(self.get_queryset(), pk=pk)
         answers = {r.volunteer_id: r for r in meeting.responses.all()}
-        result = {"going": [], "not_going": [], "silent": []}
-        for person in self._my_people(meeting).prefetch_related("direction").order_by("name", "login"):
+
+        directions = VolunteerDirection.objects.order_by("name")
+        if meeting.direction_id:
+            directions = directions.filter(pk=meeting.direction_id)
+        if not is_management(request.user):
+            directions = directions.filter(responsible=request.user)
+        groups = {d.pk: {"direction": d.name, "going": [], "not_going": [], "silent": []} for d in directions}
+        no_direction = {"direction": "Без направления", "going": [], "not_going": [], "silent": []}
+
+        people = self._my_people(meeting).prefetch_related("direction", "responsible_for_directions")
+        for person in people.order_by("name", "login"):
             answer = answers.get(person.pk)
-            group = "silent" if answer is None else "going" if answer.will_attend else "not_going"
-            result[group].append({
-                "name": person.name or person.login,
-                "directions": ", ".join(d.name for d in person.direction.all()),
-                "reason": answer.reason if answer else "",
-            })
-        return Response(result)
+            column = "silent" if answer is None else "going" if answer.will_attend else "not_going"
+            row = {"name": person.name or person.login, "reason": answer.reason if answer else ""}
+            # Кто состоит в нескольких направлениях, виден в каждом. Куратор — в том, за которое отвечает
+            ids = {d.pk for d in (*person.direction.all(), *person.responsible_for_directions.all())}
+            own = [groups[pk] for pk in groups if pk in ids]
+            for group in own or [no_direction]:
+                group[column].append(row)
+
+        return Response([g for g in (*groups.values(), no_direction) if g["going"] or g["not_going"] or g["silent"]])

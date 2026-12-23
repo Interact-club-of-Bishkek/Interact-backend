@@ -204,17 +204,18 @@
         return node;
     }
 
-    function fillPeople(box, groups) {
+    function fillPeople(box, directions) {
         const section = (title, className, people) => el('section', '',
-            el('h4', className, `${title} (${people.length})`),
+            el('h5', className, `${title}: ${people.length}`),
             el('ul', '', ...people.map((person) => el('li', '',
                 el('b', '', person.name),
-                person.directions ? el('span', 'mt-muted', ` ${person.directions}`) : '',
                 person.reason ? el('p', 'mt-text', `Причина: ${person.reason}`) : ''))));
-        box.replaceChildren(
-            section('Будут', 'mt-ok', groups.going),
-            section('Не будут', 'mt-bad', groups.not_going),
-            section('Не ответили', '', groups.silent));
+        box.replaceChildren(...directions.map((group) => el('div', 'mt-direction',
+            el('h4', '', group.direction),
+            section('Будут', 'mt-ok', group.going),
+            section('Не будут', 'mt-bad', group.not_going),
+            section('Не ответили', '', group.silent))));
+        if (!directions.length) box.append(el('p', 'mt-muted', 'В списке пока никого нет.'));
     }
 
     function createForm() {
@@ -286,7 +287,9 @@
         .mt-field { display: block; margin-top: 12px; } .mt-field span { display: block; margin-bottom: 4px; font-size: 13px; opacity: .8; }
         .mt-form { max-width: 560px; } .mt-form .mt-btn { width: 100%; margin-top: 16px; }
         .mt-counts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-weight: 700; }
-        .mt-people section { margin-top: 16px; } .mt-people h4 { margin: 0 0 6px; font-weight: 800; }
+        .mt-direction { margin-top: 20px; padding-top: 16px; border-top: 2px solid rgba(128,140,160,.45); }
+        .mt-people h4 { margin: 0; font-size: 18px; font-weight: 800; }
+        .mt-people section { margin-top: 12px; } .mt-people h5 { margin: 0 0 4px; font-size: 15px; font-weight: 800; }
         .mt-people ul { margin: 0; padding: 0; list-style: none; } .mt-people li { padding: 8px 0; border-top: 1px solid rgba(128,140,160,.25); }
         @media (min-width: 900px) { .mt-list { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; } .mt-list .mt-card { margin: 0; } }
     `);

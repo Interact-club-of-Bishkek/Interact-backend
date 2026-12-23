@@ -99,20 +99,38 @@ class MeetingTests(TestCase):
     # --- списки ---
 
     def test_president_sees_everyone_and_curator_only_own_direction(self):
+        self.person("teamlead", role="teamlead")
         meeting = self.meeting()
         self.respond(self.anna, meeting, will_attend=False, reason="Экзамен")
         self.respond(self.bek, meeting, will_attend=True)
         url = f"/api/meetings/{meeting.pk}/responses/"
 
-        full = self.api(self.president).get(url).json()
-        self.assertEqual([p["name"] for p in full["going"]], ["Bek"])
-        self.assertEqual([p["name"] for p in full["silent"]], ["Curator"])
-        own = self.api(self.curator).get(url).json()
-        self.assertEqual(own, {"going": [], "silent": [],
-                               "not_going": [{"name": "Anna", "directions": "Спорт", "reason": "Экзамен"}]})
+        def row(name, reason=""):
+            return {"name": name, "reason": reason}
+
+        sport = {"direction": "Спорт", "going": [], "not_going": [row("Anna", "Экзамен")],
+                 "silent": [row("Curator")]}
+        self.assertEqual(self.api(self.president).get(url).json(), [
+            {"direction": "Медиа", "going": [row("Bek")], "not_going": [], "silent": []},
+            sport,
+            {"direction": "Без направления", "going": [], "not_going": [], "silent": [row("Teamlead")]},
+        ])
+        self.assertEqual(self.api(self.curator).get(url).json(), [sport])
 
         counts = self.api(self.curator).get("/api/meetings/manage/").json()[0]
-        self.assertEqual((counts["going"], counts["not_going"], counts["silent"]), (0, 1, 0))
+        self.assertEqual((counts["going"], counts["not_going"], counts["silent"]), (0, 1, 1))
+
+    def test_person_in_two_directions_is_listed_in_both_but_counted_once(self):
+        self.anna.direction.add(self.media)
+        meeting = self.meeting()
+        self.respond(self.anna, meeting, will_attend=True)
+        api = self.api(self.president)
+        lists = api.get(f"/api/meetings/{meeting.pk}/responses/").json()
+        self.assertEqual([g["direction"] for g in lists if g["going"]], ["Медиа", "Спорт"])
+        self.assertEqual(api.get("/api/meetings/manage/").json()[0]["going"], 1)
+        # куратор «Спорта» не видит чужое направление, даже если человек состоит и в нём
+        own = self.api(self.curator).get(f"/api/meetings/{meeting.pk}/responses/").json()
+        self.assertEqual([g["direction"] for g in own], ["Спорт"])
 
     def test_volunteer_cannot_see_lists(self):
         meeting = self.meeting()
