@@ -198,6 +198,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'interact.context_processors.site_url',
+                'interact.pwa.pwa_context',
             ],
         },
     },

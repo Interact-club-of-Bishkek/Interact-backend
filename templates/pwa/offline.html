@@ -1,0 +1,24 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <meta name="theme-color" content="{{ PWA_THEME_COLOR }}">
+    <title>Нет интернета | Interact Club</title>
+    <style>
+        body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; background: #050505; color: #fff; font-family: system-ui, -apple-system, sans-serif; text-align: center; }
+        img { width: 96px; height: 96px; margin-bottom: 24px; }
+        h1 { font-size: 24px; margin: 0 0 8px; }
+        p { color: #9ca3af; line-height: 1.5; margin: 0 0 28px; max-width: 320px; }
+        button { background: #2563EB; color: #fff; border: 0; border-radius: 12px; padding: 14px 28px; font: 600 16px system-ui, -apple-system, sans-serif; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <img src="{% static 'img/pwa/icon-192.png' %}" alt="">
+    <h1>Нет интернета</h1>
+    <p>Проверьте Wi-Fi или мобильную сеть. Страница откроется сама, когда связь появится.</p>
+    <button type="button" onclick="location.reload()">Попробовать снова</button>
+    <script>window.addEventListener('online', () => location.reload());</script>
+</body>
+</html>
