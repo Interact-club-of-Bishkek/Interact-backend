@@ -29,14 +29,17 @@ class PwaTests(SimpleTestCase):
 
 
 class PwaPagesTests(TestCase):
-    def test_pages_link_manifest(self):
-        for url in ("/", "/about/", "/projects/", "/volunteer/", "/game/", "/login/", "/cabinet/",
-                    "/curator-panel/", "/president-panel/", "/join-commands/", "/net-takoy-stranicy/"):
+    def test_volunteer_and_curator_pages_offer_install(self):
+        for url in ("/cabinet/", "/curator-panel/"):
             with self.subTest(url=url):
                 body = self.client.get(url).content.decode()
                 self.assertEqual(body.count('rel="manifest"'), 1)
+                self.assertIn("data-pwa-install", body)
 
-    def test_install_button_is_offered(self):
-        for url in ("/", "/login/", "/cabinet/"):
+    def test_public_pages_do_not_mention_the_app(self):
+        for url in ("/", "/about/", "/projects/", "/volunteer/", "/sponsorship/", "/donate/", "/game/",
+                    "/join-commands/", "/login/", "/net-takoy-stranicy/"):
             with self.subTest(url=url):
-                self.assertContains(self.client.get(url), "data-pwa-install")
+                body = self.client.get(url).content.decode()
+                self.assertNotIn('rel="manifest"', body)
+                self.assertNotIn("pwa", body.lower())

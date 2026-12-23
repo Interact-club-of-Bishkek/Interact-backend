@@ -143,7 +143,6 @@
         "sameAs": ["https://www.instagram.com/interactbishkek/", "https://tiktok.com/@interactbishkek"]
     }
     </script>
-    {% include "pwa/_head.html" %}
 </head>
 <body class="bg-black text-white font-body antialiased overflow-x-hidden selection:bg-royal-blue selection:text-white flex flex-col min-h-screen"> 
 
@@ -186,9 +185,6 @@
                 <a href="{% url 'sponsorship-html' %}" class="text-3xl font-header font-bold border-b border-white/10 pb-4">Спонсорство</a>
                 <a href="{% url 'volunteer-html' %}" class="text-3xl font-header font-bold border-b border-white/10 pb-4">Волонтёрство</a>
                 <a href="{% url 'donate-html' %}" class="text-3xl font-header text-royal-blue font-bold pt-2">Хочу помочь</a>
-                <div data-pwa-only hidden>
-                    <button type="button" data-pwa-install class="text-lg text-light-blue"><i class="fas fa-mobile-alt mr-2"></i>Установить приложение</button>
-                </div>
             </div>
         </div>
     </header>
@@ -221,19 +217,6 @@
             
             <div class="absolute bottom-4 md:bottom-10 left-1/2 md:left-12 md:translate-x-0 transform -translate-x-1/2 z-40 flex gap-2 md:gap-3" id="hero-dots"></div>
         </section>
-
-        <div data-pwa-only hidden>
-            <section class="lg:hidden container mx-auto px-4 md:px-6 relative z-20 mt-6">
-                <div class="flex items-center gap-4 bg-card-dark border border-white/10 rounded-2xl p-4">
-                    <img src="{% static 'img/pwa/icon-192.png' %}" alt="" class="w-12 h-12 flex-shrink-0">
-                    <div class="flex-grow min-w-0">
-                        <p class="font-medium text-sm leading-snug">Приложение клуба</p>
-                        <p class="text-xs text-gray-400 leading-snug mt-0.5">Поставь на телефон, это бесплатно</p>
-                    </div>
-                    <button type="button" data-pwa-install class="btn-glow flex-shrink-0 h-11 px-4 rounded-xl text-sm font-medium">Установить</button>
-                </div>
-            </section>
-        </div>
 
         <section class="container mx-auto px-4 md:px-6 relative z-20 mt-10 md:mt-16 reveal">
             <h1 class="text-3xl md:text-5xl font-header font-bold uppercase leading-tight mb-4 md:mb-6 text-center md:text-left">Волонтёрский клуб <span class="text-light-blue">в Бишкеке</span></h1>

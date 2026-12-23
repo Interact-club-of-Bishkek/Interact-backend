@@ -3,7 +3,9 @@
  * Кнопка в шаблоне:  <div data-pwa-only hidden><button data-pwa-install>…</button></div>
  * data-pwa-only показывается, только пока сайт открыт в браузере, а не как приложение.
  * data-pwa-install="en" показывает инструкцию на английском.
- * Ссылка на сайт с #install сразу открывает инструкцию, её удобно рассылать.
+ * Подключается только в кабинете волонтёра и панели кураторов (templates/pwa/_head.html):
+ * посторонним посетителям сайта установку не предлагаем.
+ * Ссылка с #install (/cabinet/#install) сразу открывает инструкцию тем, кто уже вошёл.
  */
 (() => {
     'use strict';
@@ -36,7 +38,7 @@
             inapp: [
                 'Сейчас сайт открыт внутри другого приложения, отсюда установить не получится.',
                 'Скопируйте ссылку и откройте её в {browser}.',
-                'Там появится эта же подсказка с кнопкой или шагами установки.',
+                'Войдите в кабинет и снова нажмите «Установить приложение».',
             ],
             desktop: ['Откройте на телефоне {url}', 'Следуйте подсказке на экране.'],
         },
@@ -61,7 +63,7 @@
             inapp: [
                 'The site is open inside another app, so it can’t be installed from here.',
                 'Copy the link and open it in {browser}.',
-                'You will see this hint there with an install button or steps.',
+                'Sign in and tap “Install the app” again.',
             ],
             desktop: ['Open {url} on your phone', 'Follow the hint on the screen.'],
         },
@@ -74,7 +76,7 @@
     const isInApp = /Instagram|FBAN|FBAV|BytedanceWebview|musical_ly|Telegram|; wv\)/.test(ua)
         || (isIOS && !/Safari\//.test(ua));
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    const installUrl = `${location.origin}/#install`;
+    const installUrl = `${location.origin}${location.pathname}#install`;
 
     let installPrompt = null;
     let closeModal = null;
@@ -219,7 +221,9 @@
         if (button) install(button.dataset.pwaInstall);
     });
 
-    const openFromHash = () => { if (location.hash === '#install') openModal('ru'); };
+    const openFromHash = () => {
+        if (location.hash === '#install' && localStorage.getItem('access')) openModal(localStorage.getItem('lang'));
+    };
     window.addEventListener('hashchange', openFromHash);
     toggleButtons(true);
     openFromHash();

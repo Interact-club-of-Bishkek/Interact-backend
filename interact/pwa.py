@@ -1,4 +1,8 @@
-"""Сайт как приложение на телефоне (PWA): манифест, service worker и страница «нет сети»."""
+"""Сайт как приложение на телефоне (PWA): манифест, service worker и страница «нет сети».
+
+Приложение только для волонтёров и кураторов: манифест подключён лишь на страницах их кабинетов,
+поэтому на публичных страницах браузер установку не предлагает.
+"""
 import hashlib
 
 from django.conf import settings
@@ -30,9 +34,10 @@ def manifest(request):
             "id": "/",
             "name": "Interact Club of Bishkek",
             "short_name": "Interact",
-            "description": "Молодёжный волонтёрский клуб в Бишкеке: проекты, задания и личный кабинет",
+            "description": "Кабинет волонтёра: задания, баллы и проекты клуба",
             "lang": "ru",
-            "start_url": "/?source=pwa",
+            # /login/ сам отправляет вошедшего в его кабинет по роли
+            "start_url": "/login/?source=pwa",
             "scope": "/",
             "display": "standalone",
             "background_color": THEME_COLOR,
@@ -42,11 +47,8 @@ def manifest(request):
                 _icon("icon-512.png", 512, "any"),
                 _icon("icon-maskable-512.png", 512, "maskable"),
             ],
-            # Меню при долгом нажатии на иконку. /login/ сам пускает в кабинет, если вход уже выполнен.
-            "shortcuts": [
-                {"name": "Личный кабинет", "url": "/login/"},
-                {"name": "Проекты", "url": "/projects/"},
-            ],
+            # Меню при долгом нажатии на иконку
+            "shortcuts": [{"name": "Проекты", "url": "/projects/"}],
         },
         content_type="application/manifest+json",
         json_dumps_params={"ensure_ascii": False},

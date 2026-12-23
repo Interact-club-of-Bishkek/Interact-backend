@@ -107,7 +107,6 @@
         .toast-enter { transform: translateY(0); opacity: 1; }
         .toast-leave { transform: translateY(100%); opacity: 0; }
     </style>
-    {% include "pwa/_head.html" %}
 </head>
 <body class="bg-black text-white font-body antialiased overflow-x-hidden selection:bg-royal-blue selection:text-white flex flex-col min-h-screen">
 
@@ -150,9 +149,6 @@
             <a href="{% url 'sponsorship-html' %}" class="text-3xl font-header font-bold text-light-blue border-b border-white/10 pb-4">Спонсорство</a>
             <a href="{% url 'volunteer-html' %}" class="text-3xl font-header font-bold border-b border-white/10 pb-4">Волонтёрство</a>
             <a href="{% url 'donate-html' %}" class="text-3xl font-header text-royal-blue font-bold pt-2">Хочу помочь</a>
-            <div data-pwa-only hidden>
-                <button type="button" data-pwa-install class="text-lg text-light-blue"><i class="fas fa-mobile-alt mr-2"></i>Установить приложение</button>
-            </div>
         </div>
     </header>
 
