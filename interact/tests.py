@@ -1,4 +1,6 @@
 import re
+from datetime import date
+from unittest import mock
 
 from django.contrib.staticfiles import finders
 from django.test import SimpleTestCase, TestCase
@@ -16,6 +18,18 @@ class PwaTests(SimpleTestCase):
         for icon in data["icons"]:
             with self.subTest(icon=icon["src"]):
                 self.assertIsNotNone(finders.find(icon["src"].removeprefix("/static/")))
+
+    def test_new_year_icons_from_december_to_mid_january(self):
+        files = ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png")
+        for day, folder in ((date(2026, 11, 30), "img/pwa"), (date(2026, 12, 1), "img/pwa/newyear"),
+                            (date(2027, 1, 14), "img/pwa/newyear"), (date(2027, 1, 15), "img/pwa")):
+            with self.subTest(day=day), mock.patch("interact.pwa.timezone.localdate", return_value=day):
+                icons = self.client.get("/manifest.webmanifest").json()["icons"]
+                self.assertEqual({icon["src"].rpartition("/")[0] for icon in icons}, {f"/static/{folder}"})
+                for page in ("/sw.js", "/offline/"):
+                    self.assertContains(self.client.get(page), f"/static/{folder}/icon-192.png")
+                for name in files:
+                    self.assertIsNotNone(finders.find(f"{folder}/{name}"))
 
     def test_service_worker_is_served_from_root_and_never_cached(self):
         resp = self.client.get("/sw.js")

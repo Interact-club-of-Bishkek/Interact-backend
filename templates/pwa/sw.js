@@ -3,7 +3,7 @@
 const CACHE = "interact-{{ PWA_VERSION }}";
 const OFFLINE_URL = "{% url 'pwa-offline' %}";
 const STATIC_PREFIX = "{% static '' %}";
-const PRECACHE = [OFFLINE_URL, "{% static 'img/pwa/icon-192.png' %}"];
+const PRECACHE = [OFFLINE_URL, "{{ PWA_ICONS }}/icon-192.png"];
 const STATIC_TYPES = ["image", "script", "style", "font"];
 
 self.addEventListener("install", (event) => {
@@ -56,7 +56,7 @@ self.addEventListener("push", (event) => {
     try { data = event.data.json(); } catch (err) { /* пустое уведомление всё равно нужно показать */ }
     event.waitUntil(self.registration.showNotification(data.title || "Interact", {
         body: data.body || "",
-        icon: "{% static 'img/pwa/icon-192.png' %}",
+        icon: "{{ PWA_ICONS }}/icon-192.png",
         badge: "{% static 'img/pwa/badge-96.png' %}",
         data: { url: data.url || "/login/" },
     }));
