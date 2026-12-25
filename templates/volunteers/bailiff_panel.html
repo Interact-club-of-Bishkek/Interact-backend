@@ -318,6 +318,7 @@
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 const data = await res.json();
+                if (!res.ok) showToast(data.error || data.detail || 'Ошибка загрузки журнала', 'error');
                 volunteers = data.volunteers || [];
                 activeDates = data.dates || []; 
                 renderTable();
@@ -826,7 +827,7 @@
                         if(v) { if(r.status) v.records[r.date] = r.status; else delete v.records[r.date]; }
                     });
                     changesBuffer = {}; updateChangesUI(); renderTable();
-                } else showToast('Ошибка сервера', 'error');
+                } else { const data = await res.json().catch(() => ({})); showToast(data.error || data.detail || 'Ошибка сервера', 'error'); }
             } catch(e) { showToast('Ошибка сети', 'error'); } 
             finally { btn.innerHTML = 'Сохранить (<span id="changesCount">0</span>)'; btn.disabled = false; }
         }
