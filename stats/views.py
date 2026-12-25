@@ -37,6 +37,15 @@ class VolunteerCardView(APIView):
         return Response(services.volunteer_card(get_object_or_404(Volunteer, pk=pk)))
 
 
+class MyStreakView(APIView):
+    """Серия активности того, кто вошёл."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(services.streak(request.user))
+
+
 class MyYearView(APIView):
     """Итоги года того, кто вошёл."""
 

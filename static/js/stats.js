@@ -180,6 +180,7 @@
                 tile('Отчётов', number(person.reports)),
                 tile('Посещаемость', visits.percent === null ? '—' : `${visits.percent}%`,
                     visits.percent === null ? 'отметок пока нет' : `посещений: ${visits.came}, пропусков: ${visits.absent}`),
+                tile('Серия, недель', number(person.streak)),
                 tile('Жёлтые карточки', number(person.yellow_cards))),
             ...(places.length ? places : [el('p', 'st-empty', 'Пока не состоит в направлениях и командах.')]),
             el('div', 'st-group', el('h4', '', 'Баллы за 12 месяцев'), monthChart(person.months)),

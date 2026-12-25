@@ -15,7 +15,7 @@ from django.utils import timezone
 from directions.models import VolunteerDirection
 from notifications.services import club_members
 from projects.models import Project
-from users.models import ActivitySubmission, Attendance
+from users.models import ActivitySubmission, AppSettings, Attendance
 
 PERIODS = ("30", "year", "all")
 TOP_SIZE = 20
@@ -66,6 +66,53 @@ def _directions(person):
 
 def _photo(person):
     return person.image.url if person.image else ""
+
+
+# ---------- серия активности ----------
+
+STREAK_WEEKS = 8  # сколько последних недель показываем
+WEEK = timedelta(days=7)
+
+
+def _monday(day):
+    return day - timedelta(days=day.weekday())
+
+
+def _run(active, week):
+    """Длина серии, которая заканчивается неделей week. Одну пропущенную неделю подряд прощаем, две — конец."""
+    length = missed = 0
+    while missed < 2:
+        if week in active:
+            length, missed = length + 1, 0
+        else:
+            missed += 1
+        week -= WEEK
+    return length
+
+
+def streak(person):
+    """
+    Недели подряд с добрым делом. Неделя засчитана, если есть отчёт (принятый или ещё на проверке)
+    или отметка о присутствии. Считается по датам, поэтому поздняя проверка отчёта серию не обрывает.
+    """
+    today = timezone.localdate()
+    reports = person.submissions.annotate(earned=POINTS).filter(Q(status="approved", earned__gt=0) | Q(status="pending"))
+    visits = person.attendance_records.filter(status__in=("present", "late"))
+    days = [*reports.filter(date__lte=today).values_list("date", flat=True),
+            *visits.filter(date__lte=today).values_list("date", flat=True)]
+    active = {_monday(day) for day in days}
+    this_week = _monday(today)
+    done = this_week in active
+    # Текущая неделя ещё не кончилась, поэтому пропуском не считается
+    length = _run(active, this_week if done else this_week - WEEK)
+    return {
+        "weeks": length,
+        "best": max((_run(active, week) for week in active), default=0),
+        "done": done,
+        "last_chance": bool(length) and not done and this_week - WEEK not in active,
+        "recent": [this_week - WEEK * back in active for back in range(STREAK_WEEKS - 1, -1, -1)],
+        "is_submission_open": AppSettings.get_settings().is_points_submission_open,
+    }
 
 
 # ---------- президент ----------
@@ -143,6 +190,7 @@ def volunteer_card(person):
         "points": float(person.point),
         "rank": rank,
         "reports": reports.aggregate(count=REPORTS)["count"],
+        "streak": streak(person)["weeks"],
         "yellow_cards": person.yellow_cards.count(),
         "directions": [d.name for d in person.direction.all()],
         "curates": [d.name for d in person.responsible_for_directions.all()],

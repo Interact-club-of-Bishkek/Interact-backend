@@ -31,6 +31,18 @@ def has_valid_bot_token(request):
     return hmac.compare_digest(expected, provided)
 
 
+class IsClubMember(BasePermission):
+    """Принятые в клуб волонтёры, кураторы и администрация. Просто зарегистрироваться недостаточно."""
+
+    message = "Раздел открыт для тех, кого приняли в клуб."
+
+    def has_permission(self, request, view):
+        from notifications.services import club_members  # здесь, чтобы не зациклить импорты
+
+        user = request.user
+        return user.is_authenticated and (is_management(user) or club_members().filter(pk=user.pk).exists())
+
+
 class IsManagement(BasePermission):
     message = "Действие доступно только администрации клуба."
 

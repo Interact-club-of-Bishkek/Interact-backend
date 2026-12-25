@@ -103,6 +103,47 @@ class VolunteerCardTests(StatsTestCase):
         self.assertNotIn("password", str(data).lower())
 
 
+class StreakTests(StatsTestCase):
+    """TODAY — среда, неделя началась 21 декабря."""
+
+    def streak(self, person=None):
+        return self.get(person or self.anna, "/api/stats/my-streak/").json()
+
+    def test_requires_sign_in(self):
+        self.assertEqual(self.get(None, "/api/stats/my-streak/").status_code, 401)
+
+    def test_weeks_in_a_row(self):
+        self.assertEqual((self.streak()["weeks"], self.streak()["best"]), (0, 0))
+        self.report(self.anna, date(2026, 12, 20))                      # воскресенье прошлой недели
+        self.report(self.anna, date(2026, 12, 7))
+        data = self.streak()
+        self.assertEqual((data["weeks"], data["done"], data["last_chance"]), (2, False, False))
+        self.report(self.anna, status="pending")                        # ждёт проверки, но серию держит
+        self.report(self.anna)
+        data = self.streak()
+        self.assertEqual((data["weeks"], data["done"]), (3, True))
+        self.assertEqual(data["recent"], [False] * 5 + [True] * 3)
+
+    def test_one_missed_week_is_forgiven_two_are_not(self):
+        self.report(self.anna, date(2026, 12, 9))
+        self.report(self.anna, date(2026, 12, 2))
+        data = self.streak()
+        self.assertEqual((data["weeks"], data["last_chance"]), (2, True))
+        self.report(self.bek, date(2026, 12, 2))
+        self.report(self.bek, date(2026, 11, 25))
+        data = self.streak(self.bek)
+        self.assertEqual((data["weeks"], data["best"], data["last_chance"]), (0, 2, False))
+
+    def test_what_counts(self):
+        self.report(self.anna, status="rejected")
+        self.report(self.anna, points_awarded=-3)
+        self.report(self.anna, date(2026, 12, 30))                      # будущее
+        Attendance.objects.create(volunteer=self.anna, direction=self.sport, date=TODAY, status="absent")
+        self.assertEqual(self.streak()["weeks"], 0)
+        Attendance.objects.create(volunteer=self.anna, direction=self.media, date=TODAY, status="late")
+        self.assertEqual(self.streak()["weeks"], 1)
+
+
 class MyYearTests(StatsTestCase):
     url = "/api/stats/my-year/"
 

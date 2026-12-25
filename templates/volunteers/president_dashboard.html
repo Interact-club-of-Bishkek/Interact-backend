@@ -42,7 +42,8 @@
     {% include "volunteers/_auth.html" %}
     {% include "volunteers/_meetings.html" %}
     {% include "volunteers/_notifications.html" %}
-    {% include "volunteers/_ideas.html" %}
+    {% include "volunteers/_feedback.html" %}
+    {% include "volunteers/_motivation.html" %}
     {% include "volunteers/_stats.html" %}
 </head>
 <body class="flex h-screen overflow-hidden relative">
@@ -74,11 +75,14 @@
             <button onclick="switchTab('meetings')" id="tab-meetings" class="side-btn">
                 <i class="fas fa-calendar-check w-5"></i> Собрания
             </button>
+            <button onclick="switchTab('challenge')" id="tab-challenge" class="side-btn">
+                <i class="fas fa-trophy w-5"></i> Челлендж
+            </button>
             <button onclick="switchTab('notify')" id="tab-notify" class="side-btn">
                 <i class="fas fa-bell w-5"></i> Уведомления
             </button>
-            <button onclick="switchTab('ideas')" id="tab-ideas" class="side-btn">
-                <i class="fas fa-lightbulb w-5"></i> Ящик идей <span data-ideas-count hidden></span>
+            <button onclick="switchTab('feedback')" id="tab-feedback" class="side-btn">
+                <i class="fas fa-comment-dots w-5"></i> Жалобы и идеи <span data-feedback-count hidden></span>
             </button>
             <button onclick="switchTab('members')" id="tab-members" class="side-btn">
                 <i class="fas fa-user-cog w-5"></i> Волонтёры
@@ -162,8 +166,12 @@
             <div data-notifications-send></div>
         </section>
 
-        <section id="sec-ideas" class="pb-20 hidden">
-            <div data-ideas="manage"></div>
+        <section id="sec-challenge" class="pb-20 hidden">
+            <div data-challenge-manage></div>
+        </section>
+
+        <section id="sec-feedback" class="pb-20 hidden">
+            <div data-feedback="manage"></div>
         </section>
 
         <section id="sec-meetings" class="pb-20 hidden">
@@ -650,19 +658,20 @@
             state.activeTab = tab;
             state.filterValue = 'all';
             
-            ['commands', 'volunteers', 'stats', 'meetings', 'notify', 'ideas', 'members', 'settings'].forEach(t => {
+            ['commands', 'volunteers', 'stats', 'meetings', 'challenge', 'notify', 'feedback', 'members', 'settings'].forEach(t => {
                 document.getElementById('tab-' + t).classList.toggle('active', tab === t);
                 document.getElementById('sec-' + t).classList.toggle('hidden', tab !== t);
             });
 
-            const isManageTab = ['stats', 'meetings', 'notify', 'ideas', 'members', 'settings'].includes(tab);
+            const isManageTab = ['stats', 'meetings', 'challenge', 'notify', 'feedback', 'members', 'settings'].includes(tab);
             document.getElementById('appControls').classList.toggle('hidden', isManageTab);
             if (isManageTab) {
-                const titles = { stats: 'Статистика', meetings: 'Собрания', notify: 'Уведомления', ideas: 'Ящик идей', members: 'Волонтёры', settings: 'Настройки сайта' };
+                const titles = { stats: 'Статистика', meetings: 'Собрания', challenge: 'Челлендж', notify: 'Уведомления', feedback: 'Жалобы и идеи', members: 'Волонтёры', settings: 'Настройки сайта' };
                 document.getElementById('pageTitle').innerText = titles[tab];
                 if (tab === 'stats') loadStats();
                 else if (tab === 'meetings') loadMeetings();
-                else if (tab === 'ideas') loadIdeas();
+                else if (tab === 'challenge') loadChallenges();
+                else if (tab === 'feedback') loadFeedback();
                 else if (tab === 'members') loadMembers(true);
                 else if (tab === 'settings') loadSettings();
                 if (window.innerWidth < 768) closeSidebar();

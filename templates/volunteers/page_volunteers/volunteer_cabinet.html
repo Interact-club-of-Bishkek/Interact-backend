@@ -189,7 +189,8 @@
     {% include "volunteers/_auth.html" %}
     {% include "volunteers/_meetings.html" %}
     {% include "volunteers/_notifications.html" %}
-    {% include "volunteers/_ideas.html" %}
+    {% include "volunteers/_feedback.html" %}
+    {% include "volunteers/_motivation.html" %}
     {% include "volunteers/_year.html" %}
 </head>
 <body class="flex flex-col min-h-screen bg-base">
@@ -369,11 +370,11 @@
                         </div>
                         <span id="t-navStats">Статистика</span>
                     </button>
-                    <button onclick="switchTab('ideas')" id="nav-ideas" class="nav-item flex items-center gap-4 w-full p-4 rounded-2xl font-bold text-[16px] text-muted transition-all">
+                    <button onclick="switchTab('feedback')" id="nav-feedback" class="nav-item flex items-center gap-4 w-full p-4 rounded-2xl font-bold text-[16px] text-muted transition-all">
                         <div class="w-10 h-10 rounded-xl bg-input border border-soft flex items-center justify-center transition-colors">
-                            <i class="fas fa-lightbulb"></i>
+                            <i class="fas fa-comment-dots"></i>
                         </div>
-                        <span id="t-navIdeas">Ящик идей</span>
+                        <span id="t-navFeedback">Жалобы и идеи</span>
                     </button>
                     <button onclick="switchTab('notifications')" id="nav-notifications" class="nav-item flex items-center gap-4 w-full p-4 rounded-2xl font-bold text-[16px] text-muted transition-all">
                         <div class="w-10 h-10 rounded-xl bg-input border border-soft flex items-center justify-center transition-colors">
@@ -412,6 +413,7 @@
             <div id="tab-tasks" class="w-full max-w-6xl space-y-8 block animate-fade-in">
                 <button type="button" data-year-open hidden class="yr-banner"><span data-year-label></span><i class="fas fa-play" aria-hidden="true"></i></button>
                 <div data-meetings-answer></div>
+                <div class="mv-cards"><div data-challenge></div><div data-streak></div></div>
                 <div class="flex justify-between items-end mb-6 pl-2">
                     <div>
                         <span class="text-[11px] font-black text-primary uppercase tracking-widest block mb-1" id="t-tasksSub">Доступные вам</span>
@@ -573,9 +575,9 @@
                 </div>
             </div>
 
-            <div id="tab-ideas" class="w-full max-w-6xl hidden animate-fade-in">
-                <h2 class="text-3xl font-black text-main tracking-tight mb-6 pl-2" id="t-ideasTitle">Ящик идей</h2>
-                <div data-ideas></div>
+            <div id="tab-feedback" class="w-full max-w-6xl hidden animate-fade-in">
+                <h2 class="text-3xl font-black text-main tracking-tight mb-6 pl-2" id="t-feedbackTitle">Жалобы и идеи</h2>
+                <div data-feedback></div>
             </div>
 
             <div id="tab-notifications" class="w-full max-w-6xl hidden animate-fade-in">
@@ -677,7 +679,7 @@
             document.getElementById('tab-cabinet').classList.add('hidden');
             document.getElementById('tab-stats').classList.add('hidden');
             document.getElementById('tab-notifications').classList.add('hidden');
-            document.getElementById('tab-ideas').classList.add('hidden');
+            document.getElementById('tab-feedback').classList.add('hidden');
             document.getElementById('tab-miniboard').classList.add('hidden');
             document.getElementById('tab-' + tabId).classList.remove('hidden');
 
@@ -700,7 +702,7 @@
                 activeIconBox.classList.add('bg-surface');
             }
 
-            if (tabId === 'ideas') loadIdeas();
+            if (tabId === 'feedback') loadFeedback();
             if (tabId === 'notifications') openNotifications();
             if(window.innerWidth < 1024) toggleMobileMenu(true);
         }
@@ -966,9 +968,11 @@
             ['t-navNotifications', 't-notificationsTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Notifications' : 'Уведомления'; });
             document.querySelector('[data-notifications]').dataset.notifications = lang;
             if (window.renderNotifications) renderNotifications();
-            ['t-navIdeas', 't-ideasTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Ideas' : 'Ящик идей'; });
-            document.querySelector('[data-ideas]').dataset.ideas = lang;
-            if (window.renderIdeas) renderIdeas();
+            ['t-navFeedback', 't-feedbackTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Complaints & ideas' : 'Жалобы и идеи'; });
+            document.querySelector('[data-challenge]').dataset.challenge = lang;
+            if (window.renderMotivation) renderMotivation();
+            document.querySelector('[data-feedback]').dataset.feedback = lang;
+            if (window.renderFeedback) renderFeedback();
             document.querySelector('[data-snow-toggle]').dataset.snowToggle = lang;
             document.querySelector('[data-year-open]').dataset.yearOpen = lang;
             if (window.renderYear) renderYear();
