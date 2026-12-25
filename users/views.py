@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 from django.db import models
 import json
 
-from rest_framework import generics, status
+from rest_framework import generics, serializers, status
 from django.db import transaction
 from django.conf import settings
 from django.http import FileResponse
@@ -46,6 +46,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 
 from interact.permissions import is_management, is_submission_reviewer
 from points_window.services import REVIEW_CLOSED_MSG, as_dict, review_blocked_for
+from meetings.services import held_in
 from notifications.services import notify_points_awarded
 
 from projects.models import Project, TeamMember
@@ -708,8 +709,40 @@ class VolunteerViewSet(viewsets.ModelViewSet):
         audited_update(Volunteer.objects.filter(pk=instance.pk), is_active=False)
 
 
+class AttendanceMarkSerializer(serializers.Serializer):
+    volunteer_id = serializers.IntegerField()
+    date = serializers.DateField()
+    status = serializers.ChoiceField(choices=Attendance.STATUS_CHOICES, allow_null=True, allow_blank=True, required=False)
+
+    def validate_date(self, value):
+        if value > timezone.localdate():
+            raise serializers.ValidationError("Нельзя отметить посещаемость заранее.")
+        return value
+
+
+def journal_directions(user):
+    """Чью посещаемость человек видит и отмечает: пристав и администрация — всех, куратор — своих направлений."""
+    if is_management(user) or getattr(user, 'role', '') == 'bailiff_activity':
+        return VolunteerDirection.objects.all()
+    return VolunteerDirection.objects.filter(responsible=user)
+
+
 class AttendanceViewSet(viewsets.ViewSet):
     permission_classes = [IsAuthenticated]
+
+    def _direction(self, direction_id):
+        try:
+            direction = journal_directions(self.request.user).filter(pk=direction_id).first()
+        except (TypeError, ValueError):
+            direction = None
+        if direction is None:
+            raise PermissionDenied("Журнал ведут пристав, президент и куратор этого направления.")
+        return direction
+
+    @action(detail=False, methods=['get'])
+    def directions(self, request):
+        """Направления, журнал которых можно вести."""
+        return Response(list(journal_directions(request.user).order_by('name').values('id', 'name')))
 
     @action(detail=False, methods=['get'])
     def month_journal(self, request):
@@ -720,74 +753,68 @@ class AttendanceViewSet(viewsets.ViewSet):
             return Response({"error": "Нужны direction_id и month"}, status=400)
 
         try:
-            year, month = map(int, month_str.split('-'))
+            first_day = datetime.strptime(month_str, '%Y-%m')
         except ValueError:
             return Response({"error": "Неверный формат даты"}, status=400)
+        year, month = first_day.year, first_day.month
+        direction = self._direction(direction_id)
 
-        volunteers = Volunteer.objects.filter(
-            direction__id=direction_id, role='volunteer'
-        ).order_by('name')
-        
-        logs = Attendance.objects.filter(
-            direction_id=direction_id, date__year=year, date__month=month
-        ).order_by('date')
-
-        existing_dates = sorted(list(set([log.date.strftime('%Y-%m-%d') for log in logs])))
+        volunteers = Volunteer.objects.filter(direction=direction, role='volunteer').order_by('name')
+        logs = Attendance.objects.filter(direction=direction, date__year=year, date__month=month)
 
         journal_map = {}
         for log in logs:
-            vid = log.volunteer_id
-            d_str = log.date.strftime('%Y-%m-%d')
-            if vid not in journal_map: journal_map[vid] = {}
-            journal_map[vid][d_str] = log.status
+            journal_map.setdefault(log.volunteer_id, {})[log.date.isoformat()] = log.status
+
+        # Собрания из базы сами становятся столбцами. Ответы «буду / не буду» видят те же, кто и в списках собрания
+        meetings = held_in(direction.pk, year, month)
+        answers = {}
+        if is_management(request.user) or direction.responsible_id == request.user.pk:
+            for day, held in meetings.items():
+                for meeting in held:
+                    for answer in meeting.responses.all():
+                        answers.setdefault(answer.volunteer_id, {})[day.isoformat()] = {
+                            "will_attend": answer.will_attend, "reason": answer.reason}
 
         vol_list = []
         for vol in volunteers:
             name = vol.name or vol.login
-            parts = name.split()
-            initials = (parts[0][0] + (parts[1][0] if len(parts)>1 else "")).upper()[:2]
-            
             vol_list.append({
                 "id": vol.id,
                 "name": name,
-                "initials": initials,
-                "records": journal_map.get(vol.id, {})
+                "initials": "".join(part[0] for part in name.split()[:2]).upper(),
+                "records": journal_map.get(vol.id, {}),
+                "answers": answers.get(vol.id, {}),
             })
             
         return Response({
-            "dates": existing_dates,
+            "dates": sorted({log.date.isoformat() for log in logs} | {day.isoformat() for day in meetings}),
+            "meetings": {day.isoformat(): [meeting.title for meeting in held] for day, held in meetings.items()},
             "volunteers": vol_list
         })
 
     @action(detail=False, methods=['post'])
     def mark_bulk(self, request):
-        data = request.data
-        direction_id = data.get('direction_id')
-        records = data.get('records', [])
+        direction = self._direction(request.data.get('direction_id'))
+        serializer = AttendanceMarkSerializer(data=request.data.get('records', []), many=True)
+        if not serializer.is_valid():
+            return Response({"error": "Проверьте даты и отметки: заранее отметить нельзя."}, status=400)
+        marks = serializer.validated_data
 
-        if request.user.role not in ['bailiff_activity', 'admin', 'curator', 'president']:
-            return Response({"error": "Нет прав"}, status=403)
+        # Отметить можно только волонтёров этого направления
+        members = set(Volunteer.objects.filter(direction=direction).values_list('pk', flat=True))
+        if any(mark['volunteer_id'] not in members for mark in marks):
+            return Response({"error": "Волонтёр не состоит в этом направлении."}, status=400)
 
-        saved_count = 0
         with transaction.atomic():
-            for item in records:
-                date_str = item.get('date')
-                vol_id = item.get('volunteer_id')
-                status = item.get('status')
-
-                if not date_str or not vol_id: continue
-
-                if not status: 
-                    Attendance.objects.filter(
-                        volunteer_id=vol_id, direction_id=direction_id, date=date_str
-                    ).delete()
-                else:
+            for mark in marks:
+                record = {'volunteer_id': mark['volunteer_id'], 'direction': direction, 'date': mark['date']}
+                if mark.get('status'):
                     Attendance.objects.update_or_create(
-                        volunteer_id=vol_id, direction_id=direction_id, date=date_str,
-                        defaults={'status': status, 'marked_by': request.user}
-                    )
-                saved_count += 1
-            
+                        **record, defaults={'status': mark['status'], 'marked_by': request.user})
+                else:
+                    Attendance.objects.filter(**record).delete()
+
         return Response({"message": "Сохранено"})
 
     @action(detail=False, methods=['get'])
