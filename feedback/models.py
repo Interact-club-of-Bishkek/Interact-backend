@@ -4,7 +4,8 @@ from django.db import models
 
 class Appeal(models.Model):
     """
-    Жалоба или идея волонтёра либо куратора. Её видят только автор и администрация клуба.
+    Жалоба или идея волонтёра либо куратора. Администрация видит все обращения,
+    остальные участники клуба только публичные, за них можно голосовать.
     Автор хранится и у анонимного обращения (чтобы пришёл ответ), но показывать его нельзя никому.
     """
 
@@ -23,6 +24,7 @@ class Appeal(models.Model):
     title = models.CharField("Коротко", max_length=100)
     text = models.TextField("Подробности", max_length=2000, blank=True)
     is_anonymous = models.BooleanField("Анонимно", default=False)
+    is_public = models.BooleanField("Публично", default=False)
     status = models.CharField("Статус", max_length=10, choices=STATUSES, default="new")
     reply = models.TextField("Ответ президента", max_length=1000, blank=True)
     created_at = models.DateTimeField("Отправлено", auto_now_add=True)
@@ -39,3 +41,11 @@ class Appeal(models.Model):
     def public_author(self):
         """Имя для показа. У анонимного обращения его нет."""
         return None if self.is_anonymous else self.author.name or self.author.login
+
+
+class AppealVote(models.Model):
+    appeal = models.ForeignKey(Appeal, on_delete=models.CASCADE, related_name="votes")
+    volunteer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["appeal", "volunteer"], name="one_vote_per_appeal")]

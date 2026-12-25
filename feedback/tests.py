@@ -38,7 +38,30 @@ class FeedbackTests(TestCase):
         self.assertEqual(self.write(newcomer).status_code, 403)
         self.assertEqual(self.write(self.person("cur", role="curator")).status_code, 201)
 
-    def test_only_author_and_president_see_it(self):
+    def test_public_appeal_and_votes(self):
+        appeal = self.write(self.anna, is_public=True, is_anonymous=True).json()
+        self.assertEqual((appeal["mine"], appeal["votes"]), (True, 0))
+        seen = self.api(self.bek).get(self.url).json()[0]
+        self.assertEqual((seen["author"], seen["mine"]), (None, False))
+        vote = f"{self.url}{appeal['id']}/vote/"
+        for _ in range(2):  # второй голос не засчитывается
+            data = self.api(self.bek).post(vote, {"voted": True}, format="json").json()
+        self.assertEqual((data["votes"], data["voted"]), (1, True))
+        self.assertEqual(self.api(self.bek).post(vote, {"voted": False}, format="json").json()["votes"], 0)
+        self.assertEqual(self.api(self.bek).delete(f"{self.url}{appeal['id']}/").status_code, 403)
+
+    def test_president_can_hide_but_not_publish(self):
+        def reply(appeal, **extra):
+            return self.api(self.president).post(f"{self.url}{appeal['id']}/reply/", {"status": "new", **extra}, format="json")
+        public, private = self.write(self.anna, is_public=True).json(), self.write(self.anna).json()
+        self.assertFalse(private["is_public"])
+        self.assertTrue(reply(public).json()["is_public"])
+        self.assertFalse(reply(public, is_public=False).json()["is_public"])
+        self.assertFalse(reply(private, is_public=True).json()["is_public"])
+        self.assertEqual(self.api(self.bek).get(self.url).json(), [])
+        self.assertFalse(Notification.objects.exists())
+
+    def test_only_author_and_president_see_private(self):
         appeal = self.write(self.anna, status="done", reply="Да").json()
         self.assertEqual((appeal["kind"], appeal["author"], appeal["status"], appeal["reply"]), ("complaint", "Anna", "new", ""))
         curator = self.person("cur", role="curator")

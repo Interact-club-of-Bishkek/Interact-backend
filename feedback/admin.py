@@ -7,10 +7,10 @@ from .models import Appeal
 class AppealAdmin(admin.ModelAdmin):
     """Просмотр и удаление. Отвечать нужно в панели президента: оттуда автору уходит уведомление."""
 
-    list_display = ("title", "kind", "shown_author", "status", "created_at")
-    list_filter = ("kind", "status")
+    list_display = ("title", "kind", "shown_author", "is_public", "status", "created_at")
+    list_filter = ("kind", "is_public", "status")
     search_fields = ("title", "text")
-    fields = ("kind", "title", "text", "shown_author", "status", "reply", "created_at")
+    fields = ("kind", "title", "text", "shown_author", "is_public", "status", "reply", "created_at")
     readonly_fields = fields
 
     @admin.display(description="Автор")
