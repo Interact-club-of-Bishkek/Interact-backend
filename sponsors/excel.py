@@ -10,9 +10,9 @@ from .services import parent_of, person_name, plan_of, report
 
 HEADER = ["Спонсор", "Номер / инста / ссылка", "Вердикт", "Комментарий", "Волонтёр", "Последняя отметка"]
 WIDTHS = [30, 34, 20, 44, 26, 18]
-SUMMARY = ["Проект", "Мини-команда", "Направление / команда", "Дедлайн", "Всего", "Согласие", "Отказ",
+SUMMARY = ["Проект", "Мини-команда", "Направление / команда", "Дедлайн каждый день", "Всего", "Согласие", "Отказ",
            "На рассмотрении", "Ожидает внимания", "Не отмечено сегодня"]
-SUMMARY_WIDTHS = [30, 30, 26, 14, 10, 12, 10, 18, 19, 21]
+SUMMARY_WIDTHS = [30, 30, 26, 22, 10, 12, 10, 18, 19, 21]
 
 VERDICT_FILLS = {"agreed": "C6EFCE", "rejected": "FFC7CE", "review": "FFEB9C"}
 HEAD_FILL = PatternFill("solid", fgColor="1F4E78")
@@ -63,7 +63,7 @@ def _team_block(sheet, row, team):
     if plan and plan.project:
         title.append(f"проект «{plan.project.name}»")
     if plan and plan.deadline:
-        title.append(f"дедлайн {_date(plan.deadline)}, {plan.deadline_time:%H:%M}")
+        title.append(f"дедлайн каждый день в {plan.deadline:%H:%M}")
     sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=len(HEADER))
     _write(sheet, row, [", ".join(title)], font=Font(bold=True, size=13), fill=TITLE_FILL, border=None)
     sheet.row_dimensions[row].height = 22
@@ -98,7 +98,7 @@ def workbook(teams):
     for row, team in enumerate(sorted(teams, key=lambda t: (project_name(t), t.title)), 2):
         numbers, plan = report(team, today), plan_of(team)
         _write(summary, row, [project_name(team), team.title, parent_of(team)[1],
-                              _date(plan.deadline if plan else None), numbers["total"], numbers["agreed"],
+                              f"{plan.deadline:%H:%M}" if plan and plan.deadline else "", numbers["total"], numbers["agreed"],
                               numbers["rejected"], numbers["review"], numbers["pending"], numbers["waiting_today"]])
     summary.freeze_panes = "A2"
 

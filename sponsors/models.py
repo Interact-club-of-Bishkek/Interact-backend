@@ -22,11 +22,10 @@ class MiniTeamPlan(models.Model):
                                     verbose_name="Мини-команда")
     project = models.ForeignKey("projects.Project", on_delete=models.SET_NULL, null=True, blank=True,
                                 related_name="plans", verbose_name="Проект")
-    deadline = models.DateField("Дедлайн", null=True, blank=True,
-                                help_text="До этого дня включительно волонтёры отмечаются каждый день")
-    deadline_time = models.TimeField("Время дедлайна", default=time(20),
-                                     validators=[MinValueValidator(EARLIEST_TIME, "Время дедлайна — не раньше 08:00.")],
-                                     help_text="За час до него приходит напоминание")
+    deadline = models.TimeField("Дедлайн каждый день", null=True, blank=True,
+                                validators=[MinValueValidator(EARLIEST_TIME, "Время дедлайна — не раньше 08:00.")],
+                                help_text="До этого времени волонтёры отмечаются каждый день, пока нет согласия "
+                                          "или отказа. За час приходит напоминание")
     deadline_since = models.DateField("Отмечаются с", null=True, editable=False)
     reminded_on = models.DateField("Последнее напоминание", null=True, editable=False)
 
@@ -38,20 +37,16 @@ class MiniTeamPlan(models.Model):
         return self.miniteam.title
 
     def save(self, *args, **kwargs):
-        # Отметки требуем с дня, когда появился дедлайн. Если прошлый дедлайн уже истёк,
-        # новый начинает отсчёт заново: дни между ними пропуском не считаются.
         now = timezone.localtime()
-        today = now.date()
-        previous, previous_time = (MiniTeamPlan.objects.filter(pk=self.pk).values_list("deadline", "deadline_time")
-                                   .first() or (None, None))
+        previous = MiniTeamPlan.objects.filter(pk=self.pk).values_list("deadline", flat=True).first()
         if self.deadline is None:
             self.deadline_since = None
-        elif self.deadline_since is None or (previous and previous < today and self.deadline != previous):
-            self.deadline_since = today
-        if (self.deadline, self.deadline_time) != (previous, previous_time):
+        elif self.deadline_since is None:
+            self.deadline_since = now.date()  # раньше отметок не требовали, пропусков за те дни нет
+        if self.deadline and self.deadline != previous:
             # О новом дедлайне пишем сразу, поэтому сегодня напоминаем, только если до напоминания ещё есть время
-            remind_at = (datetime.combine(today, self.deadline_time) - REMIND_BEFORE).time()
-            self.reminded_on = today if now.time() >= remind_at else None
+            remind_at = (datetime.combine(now, self.deadline) - REMIND_BEFORE).time()
+            self.reminded_on = now.date() if now.time() >= remind_at else None
         super().save(*args, **kwargs)
 
 

@@ -1,8 +1,8 @@
 """
-Напоминания волонтёрам за час до времени дедлайна.
+Напоминания волонтёрам за час до ежедневного дедлайна.
 
-В обычный день пишем тем, кто сегодня ещё не отметился. В день дедлайна — всем,
-у кого остались спонсоры без согласия или отказа. Каждой мини-команде не чаще раза в день.
+Пишем тем, кто сегодня ещё не отметился по своим спонсорам. После согласия или отказа
+сообщения по спонсору не приходят. Каждой мини-команде не чаще раза в день.
 """
 from collections import defaultdict
 from datetime import datetime
@@ -15,7 +15,7 @@ from notifications.services import send
 from users.models import Volunteer
 
 from .models import REMIND_BEFORE, MiniTeamPlan
-from .services import FINAL, needs_checkin
+from .services import needs_checkin
 
 BASE_URL = "/cabinet/?tab=miniboard"
 
@@ -29,10 +29,10 @@ def send_due_reminders():
     """Отправляет напоминания, время которых подошло. Возвращает число получателей."""
     now = timezone.localtime()
     today = now.date()
-    plans = MiniTeamPlan.objects.filter(Q(reminded_on=None) | Q(reminded_on__lt=today), deadline__gte=today)
+    plans = MiniTeamPlan.objects.filter(Q(reminded_on=None) | Q(reminded_on__lt=today), deadline__isnull=False)
     sent = 0
     for plan in plans.select_related("miniteam"):
-        moment = timezone.make_aware(datetime.combine(today, plan.deadline_time))
+        moment = timezone.make_aware(datetime.combine(today, plan.deadline))
         if moment - REMIND_BEFORE <= now < moment:
             sent += _remind(plan, today)
     return sent
@@ -44,15 +44,10 @@ def _remind(plan, today):
     fresh = MiniTeamPlan.objects.filter(Q(reminded_on=None) | Q(reminded_on__lt=today), pk=plan.pk)
     if not fresh.update(reminded_on=today):
         return 0
-    last_day = plan.deadline == today
     by_volunteer = defaultdict(list)
     for sponsor in plan.miniteam.sponsors.prefetch_related("checkins").order_by("created_at", "pk"):
-        if sponsor.assigned_volunteer_id and (sponsor.status not in FINAL if last_day
-                                              else needs_checkin(sponsor, plan, today)):
+        if needs_checkin(sponsor, plan, today):
             by_volunteer[sponsor.assigned_volunteer_id].append(sponsor)
-
-    title = "Дедлайн сегодня в" if last_day else "Отметьтесь до"
-    text = "Ещё нет согласия или отказа" if last_day else "Сегодня нет отметки"
-    return sum(send(Volunteer.objects.filter(pk=pk), f"{title} {plan.deadline_time:%H:%M}: {plan.miniteam.title}",
-                    f"{text}: {_names(sponsors)}", BASE_URL)
+    return sum(send(Volunteer.objects.filter(pk=pk), f"Отметьтесь до {plan.deadline:%H:%M}: {plan.miniteam.title}",
+                    f"Сегодня нет отметки: {_names(sponsors)}", BASE_URL)
                for pk, sponsors in by_volunteer.items())

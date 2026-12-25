@@ -55,15 +55,15 @@ def parent_of(team):
 
 
 def needs_checkin(sponsor, plan, today):
-    """Ждём ли сегодня отметку: дедлайн не прошёл, вердикта нет, волонтёр назначен."""
-    return bool(plan and plan.deadline and today <= plan.deadline and sponsor.assigned_volunteer_id
+    """Ждём ли сегодня отметку: дедлайн поставлен, вердикта нет, волонтёр назначен."""
+    return bool(plan and plan.deadline and sponsor.assigned_volunteer_id
                 and sponsor.status not in FINAL and all(c.date != today for c in sponsor.checkins.all()))
 
 
 def missed_days(sponsor, plan, today):
     """
     Дни без отметки. Считаем со следующего дня после назначения (и после появления дедлайна)
-    до вчерашнего дня, дедлайна или дня перед вердиктом.
+    до вчерашнего дня или дня перед вердиктом.
     """
     if not (plan and plan.deadline and sponsor.assigned_volunteer_id):
         return set()
@@ -72,7 +72,7 @@ def missed_days(sponsor, plan, today):
     assigned = tracking.assigned_on if tracking else timezone.localdate(sponsor.created_at)
     if assigned:
         start = max(start, assigned)
-    end = min(today - timedelta(days=1), plan.deadline)
+    end = today - timedelta(days=1)
     if sponsor.status in FINAL:
         closed = tracking and tracking.closed_on or timezone.localdate(sponsor.updated_at)
         end = min(end, closed - timedelta(days=1))

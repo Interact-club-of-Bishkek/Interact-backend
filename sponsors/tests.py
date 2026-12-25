@@ -130,9 +130,10 @@ class TeamTests(SponsorBaseTestCase):
 
     def test_deadline(self):
         team = self.new_team()
-        self.api(self.anna, "patch", f"teams/{team.pk}/", {"deadline": self.today}, 403)
-        self.api(self.leader, "patch", f"teams/{team.pk}/", {"deadline": self.today - timedelta(days=1)}, 400)
-        self.api(self.leader, "patch", f"teams/{team.pk}/", {"deadline": self.today + timedelta(days=5)})
+        path = f"teams/{team.pk}/"
+        self.api(self.anna, "patch", path, {"deadline": "18:00"}, 403)
+        self.api(self.leader, "patch", path, {"deadline": "07:00"}, 400)
+        self.assertEqual(self.api(self.leader, "patch", path, {"deadline": "18:00"}).data["deadline"], "18:00")
         self.assertTrue(Notification.objects.filter(volunteer=self.anna, title__startswith="Дедлайн").exists())
         self.assertFalse(Notification.objects.filter(volunteer=self.leader, title__startswith="Дедлайн").exists())
 
@@ -194,7 +195,7 @@ class SponsorTableTests(SponsorBaseTestCase):
 class DailyMarksTests(SponsorBaseTestCase):
     def setUp(self):
         super().setUp()
-        self.team = self.new_team(deadline=self.today + timedelta(days=5))
+        self.team = self.new_team(deadline="18:00")
         self.sponsor = self.new_sponsor(self.team, self.anna)
 
     def day(self, number):
@@ -220,11 +221,12 @@ class DailyMarksTests(SponsorBaseTestCase):
         with self.day(5):
             self.assertEqual(self.anna_report(), (False, 2))  # после согласия дни не считаются
 
-    def test_nothing_is_expected_after_deadline(self):
-        with self.day(6):
-            self.assertEqual(self.anna_report(), (False, 5))
-        with self.day(20):
-            self.assertEqual(self.anna_report(), (False, 5))
+    def test_marks_are_expected_until_verdict_without_end_date(self):
+        with self.day(60):
+            self.assertEqual(self.anna_report(), (True, 59))
+            self.mark("rejected")
+        with self.day(90):
+            self.assertEqual(self.anna_report(), (False, 59))
 
     def test_reassigned_sponsor_does_not_bring_old_misses(self):
         with self.day(3):
@@ -238,27 +240,31 @@ class DailyMarksTests(SponsorBaseTestCase):
         with self.day(3):
             self.assertEqual(self.anna_report(), (False, 0))
 
-    def test_new_deadline_after_expired_one_starts_over(self):
-        with self.day(10):
-            self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline": self.today + timedelta(days=12)})
+    def test_new_time_keeps_misses_but_pause_starts_over(self):
+        path = f"teams/{self.team.pk}/"
+        with self.day(3):
+            self.api(self.leader, "patch", path, {"deadline": "20:00"})
+            self.assertEqual(self.anna_report(), (True, 2))
+            self.api(self.leader, "patch", path, {"deadline": None})
+        with self.day(6):
+            self.api(self.leader, "patch", path, {"deadline": "20:00"})
             self.assertEqual(self.anna_report(), (True, 0))
 
     def test_teams_created_before_plans_still_work(self):
         MiniTeamPlan.objects.all().delete()
         self.sponsor.tracking.delete()
         self.assertEqual(self.anna_report(), (False, 0))
-        self.api(self.leader, "patch", f"teams/{self.team.pk}/",
-                 {"deadline": self.today, "deadline_time": "23:59:59"})
+        self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline": "18:00"})
         self.assertEqual(self.anna_report(), (True, 0))
 
 
 class ReminderTests(SponsorBaseTestCase):
-    """Дедлайн через два дня в 18:00."""
+    """Дедлайн каждый день в 18:00."""
 
     def setUp(self):
         super().setUp()
         with self.clock(0, 10):
-            self.team = self.new_team(deadline=self.today + timedelta(days=2), deadline_time="18:00")
+            self.team = self.new_team(deadline="18:00")
             self.cafe = self.new_sponsor(self.team, self.anna, "Кофейня")
             self.new_sponsor(self.team, name="Без волонтёра")
         Notification.objects.all().delete()
@@ -286,37 +292,32 @@ class ReminderTests(SponsorBaseTestCase):
 
     def test_no_reminder_after_the_time_has_passed(self):
         self.assertEqual(self.remind(0, 18), [])
-        self.assertEqual(self.remind(3, 17), [])
 
-    def test_marked_sponsor_is_not_reminded_until_the_last_day(self):
+    def test_marked_sponsor_is_reminded_only_next_day(self):
         self.mark("review", 1)
         self.assertEqual(self.remind(1, 17), [])
-        self.mark("review", 2)
-        self.assertEqual(self.remind(2, 17), [(self.anna, "Дедлайн сегодня в 18:00: Обзвон",
-                                               "Ещё нет согласия или отказа: Кофейня")])
+        self.assertEqual(len(self.remind(2, 17)), 1)
 
-    def test_sponsor_with_verdict_is_not_reminded(self):
-        self.mark("agreed", 2)
-        self.assertEqual(self.remind(2, 17), [])
+    def test_reminders_stop_after_verdict(self):
+        for verdict in ("agreed", "rejected"):
+            self.mark("review", 1)
+            self.assertEqual(len(self.remind(30, 17)), 1)
+            MiniTeamPlan.objects.update(reminded_on=None)
+            self.mark(verdict, 31)
+            self.assertEqual(self.remind(32, 17), [])
+            MiniTeamPlan.objects.update(reminded_on=None)
 
     def test_moved_deadline_reminds_again(self):
         self.assertEqual(len(self.remind(0, 17)), 1)
         with self.clock(0, 17, 10):
-            self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline_time": "21:00"})
+            self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline": "21:00"})
         self.assertEqual(self.remind(0, 17, 11), [])
         self.assertEqual(len(self.remind(0, 20)), 1)
 
     def test_deadline_set_within_the_hour_does_not_send_twice(self):
         with self.clock(0, 17, 10):
-            self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline_time": "18:05"})
+            self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline": "18:05"})
         self.assertEqual(self.remind(0, 17, 11), [])
-
-    def test_time_limits(self):
-        path = f"teams/{self.team.pk}/"
-        with self.clock(0, 15):
-            self.api(self.leader, "patch", path, {"deadline_time": "07:00"}, 400)
-            self.api(self.leader, "patch", path, {"deadline": self.today, "deadline_time": "14:00"}, 400)
-            self.api(self.leader, "patch", path, {"deadline": self.today, "deadline_time": "16:00"})
 
 
 class ProjectDraftTests(SponsorBaseTestCase):
@@ -376,7 +377,7 @@ class ExcelTests(SponsorBaseTestCase):
         return load_workbook(BytesIO(self.api(user, "get", "teams/excel/").content))
 
     def test_one_sheet_per_direction_with_tables_in_a_column(self):
-        first = self.new_team(deadline=self.today + timedelta(days=5))
+        first = self.new_team(deadline="18:00")
         self.new_team(title="Соцсети")
         sponsor = self.new_sponsor(first, self.anna, "=1+1")
         self.api(self.anna, "post", f"sponsors/{sponsor.pk}/check/", {"status": "agreed", "comment": "Дадут воду"})

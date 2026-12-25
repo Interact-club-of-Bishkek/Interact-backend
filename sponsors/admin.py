@@ -5,8 +5,7 @@ from .models import MiniTeamPlan, SponsorCheckin
 
 @admin.register(MiniTeamPlan)
 class MiniTeamPlanAdmin(admin.ModelAdmin):
-    list_display = ("miniteam", "project", "deadline", "deadline_time")
-    list_filter = ("deadline",)
+    list_display = ("miniteam", "project", "deadline")
     search_fields = ("miniteam__title", "project__name")
     raw_id_fields = ("miniteam", "project")
 
