@@ -35,7 +35,7 @@ class ProjectSitemap(SiteSitemap):
 
     def items(self):
         # Прошедшие проекты тоже отдаём: их страницы открыты и рассказывают о работе клуба
-        return Project.objects.exclude(slug='').order_by('-created_at')
+        return Project.objects.filter(is_published=True).exclude(slug='').order_by('-created_at')
 
     def lastmod(self, obj):
         return obj.updated_at

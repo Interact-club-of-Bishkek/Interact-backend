@@ -157,7 +157,7 @@ def notify_points_awarded(submissions):
 
 
 def on_project_saved(sender, instance, created, raw=False, **kwargs):
-    if raw or not created or instance.is_archived or instance.time_end < timezone.now():
+    if raw or not instance.just_published or instance.is_archived or instance.time_end < timezone.now():
         return
     start = timezone.localtime(instance.time_start)
     send(get_user_model().objects.all(), f"Новый проект: {instance.name}",

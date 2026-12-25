@@ -306,6 +306,6 @@ def my_year(person):
         "club": {
             "reports": club.filter(earned__gt=0).count(),
             "volunteers": club_members().count(),
-            "projects": Project.objects.filter(time_start__year=year, time_start__lte=timezone.now()).count(),
+            "projects": Project.objects.filter(is_published=True, time_start__year=year, time_start__lte=timezone.now()).count(),
         },
     }

@@ -14,7 +14,7 @@ from .serializers import FAQSerializer, HeroSlideSerializer, PartnerSerializer, 
 # --- Вспомогательная функция для архивации ---
 def archive_expired_projects():
     now = timezone.now()
-    Project.objects.filter(time_end__lt=now, is_archived=False).update(is_archived=True)
+    Project.objects.filter(time_end__lt=now, is_archived=False, is_published=True).update(is_archived=True)
 
 # 1. API для вывода 7 ближайших проектов (Главная страница)
 class RecentProjectListView(ListAPIView):
@@ -24,7 +24,7 @@ class RecentProjectListView(ListAPIView):
     def get_queryset(self):
         archive_expired_projects()
         queryset = Project.objects.select_related("direction").filter(
-            is_archived=False
+            is_archived=False, is_published=True
         ).order_by("time_start")[:7]
         return queryset
 
@@ -35,7 +35,7 @@ class RecentProjectListView(ListAPIView):
 def project_details_page(request, slug):
     try:
         # Ищем проект по слагу
-        project = Project.objects.get(slug=slug)
+        project = Project.objects.get(slug=slug, is_published=True)
     except Project.DoesNotExist:
         project = None
         
@@ -52,7 +52,7 @@ def projects_list_page(request):
     # 2. Достаем все актуальные проекты из БД. 
     # select_related("direction") нужен, чтобы база не тормозила при запросе категорий
     projects = Project.objects.select_related("direction").filter(
-        is_archived=False
+        is_archived=False, is_published=True
     ).order_by("direction__name", "time_start")
 
     # 3. Группируем проекты по направлениям в словарь
@@ -78,7 +78,7 @@ class ProjectArchiveListView(ListAPIView):
 
     def get_queryset(self):
         queryset = Project.objects.select_related("direction").filter(
-            is_archived=True
+            is_archived=True, is_published=True
         ).order_by("-time_end")
 
         direction_id = self.request.query_params.get("direction_id")

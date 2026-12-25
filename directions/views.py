@@ -26,7 +26,7 @@ class ProjectDirectionViewSet(viewsets.ReadOnlyModelViewSet):
         return ProjectDirection.objects.prefetch_related(
             Prefetch(
                 'projects',
-                queryset=Project.objects.filter(is_archived=False).order_by('time_start')
+                queryset=Project.objects.filter(is_archived=False, is_published=True).order_by('time_start')
             )
         ).all()
     

@@ -27,6 +27,11 @@ class ProjectSerializer(serializers.ModelSerializer):
             'phone_number', 'address',
             'date'
         )
+        # В базе эти поля могут быть пустыми только у черновиков, а здесь создают сразу готовый проект
+        extra_kwargs = {
+            'image': {'required': True, 'allow_empty_file': False},
+            **{name: {'required': True, 'allow_blank': False} for name in ('title', 'category', 'phone_number', 'address')},
+        }
         ref_name = 'ProjectsProjectSerializer'
 
     def get_date(self, obj):
