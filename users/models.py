@@ -83,6 +83,7 @@ class Volunteer(AbstractBaseUser, PermissionsMixin):
         ('bailiff_base', 'Пристав (База)'),
         ('bailiff_activity', 'Пристав (Активности)'),
         ('equity_officer', 'Эквити-офицер'),
+        ('basist', 'Базист'),
         ('admin', 'Администратор'),
     ]
 
@@ -593,7 +594,7 @@ class SponsorTask(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Ожидает внимания'),
         ('review', 'На рассмотрении'),
-        ('agreed', 'Соглашение'),
+        ('agreed', 'Согласие'),
         ('rejected', 'Отказ'),
     ]
     

@@ -1,0 +1,409 @@
+from datetime import datetime, time, timedelta
+from io import BytesIO
+from unittest import mock
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from django.utils import timezone
+from openpyxl import load_workbook
+from PIL import Image
+from rest_framework.test import APIClient
+
+from commands.models import Command
+from directions.models import VolunteerDirection
+from notifications.models import Notification
+from projects.models import Project
+from sponsors.models import MiniTeamPlan, SponsorCheckin
+from sponsors.reminders import send_due_reminders
+from users.models import MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
+
+API = "/api/miniteams/"
+
+
+def picture():
+    file = BytesIO()
+    Image.new("RGB", (4, 4)).save(file, "PNG")
+    return SimpleUploadedFile("cover.png", file.getvalue(), content_type="image/png")
+
+
+class SponsorBaseTestCase(TestCase):
+    def setUp(self):
+        self.president = self.person("president", role="president")
+        self.curator = self.person("curator", role="curator")
+        self.other_curator = self.person("other", role="curator")
+        self.sport = VolunteerDirection.objects.create(name="Спорт", responsible=self.curator)
+        self.media = VolunteerDirection.objects.create(name="Медиа", responsible=self.other_curator)
+        self.leader = self.person("leader", self.sport)
+        self.basist = self.person("basist", self.sport)
+        self.anna = self.person("anna", self.sport)
+        self.bek = self.person("bek", self.media)
+        self.today = timezone.localdate()
+
+    def person(self, login, direction=None, **extra):
+        user = Volunteer.objects.create_user(login=login, password="x12345678", name=login.title(), **extra)
+        if direction:
+            user.direction.add(direction)
+        return user
+
+    def api(self, user, method, path, body=None, status=200, **kwargs):
+        client = APIClient()
+        client.force_authenticate(user)
+        kwargs.setdefault("format", "json")
+        response = getattr(client, method)(API + path, body, **kwargs)
+        self.assertEqual(response.status_code, status, getattr(response, "data", None))
+        return response
+
+    def at(self, day):
+        """Перенести «сегодня» на другой день."""
+        return mock.patch("django.utils.timezone.now", return_value=timezone.now() + (day - self.today))
+
+    def new_team(self, **extra):
+        """Мини-команда, как её создаёт куратор, с базистом и волонтёром."""
+        body = {"title": "Обзвон", "parent": f"direction:{self.sport.pk}", "leader": self.leader.pk,
+                "project_name": "Турнир по футболу", **extra}
+        team = MiniTeam.objects.get(pk=self.api(self.curator, "post", "teams/", body, 201).data["id"])
+        for person, role in ((self.basist, "basist"), (self.anna, "member")):
+            self.api(self.leader, "post", f"teams/{team.pk}/members/", {"volunteer": person.pk, "role": role})
+        return team
+
+    def new_sponsor(self, team, volunteer=None, name="Кофейня", **extra):
+        self.api(self.basist, "post", f"teams/{team.pk}/sponsors/",
+                 {"sponsor_name": name, "contact_info": "+996 555 000 000",
+                  "assigned_volunteer": volunteer and volunteer.pk, **extra}, 201)
+        return SponsorTask.objects.latest("pk")
+
+    def team_data(self, user, team):
+        return next(t for t in self.api(user, "get", "teams/").data["teams"] if t["id"] == team.pk)
+
+
+class TeamTests(SponsorBaseTestCase):
+    def test_curator_creates_team_with_draft_project(self):
+        team = self.new_team()
+        self.assertEqual(team.direction, self.sport)
+        self.assertEqual(MiniTeamMembership.objects.get(volunteer=self.leader).role, "mini_curator")
+        self.assertFalse(team.plan.project.is_published)
+        self.assertEqual(team.plan.project.slug, "turnir-po-futbolu")
+        self.assertTrue(Notification.objects.filter(volunteer=self.leader, title__contains="Обзвон").exists())
+
+    def test_only_curators_create_and_only_in_their_direction(self):
+        body = {"title": "x", "project_name": "y", "leader": self.bek.pk, "parent": f"direction:{self.media.pk}"}
+        self.api(self.anna, "post", "teams/", body, 403)
+        self.api(self.curator, "post", "teams/", body, 400)
+        self.api(self.curator, "post", "teams/", {**body, "parent": f"direction:{self.sport.pk}"}, 400)  # чужой волонтёр
+        self.api(self.president, "post", "teams/", body, 201)
+        self.assertEqual(APIClient().get(API + "teams/").status_code, 401)
+
+    def test_team_of_a_command(self):
+        captain = self.person("captain")
+        command = Command.objects.create(title="PR", leader=captain)
+        command.volunteers.add(self.anna)
+        body = {"title": "x", "project_name": "y", "leader": self.anna.pk, "parent": f"command:{command.pk}"}
+        self.assertEqual(self.api(captain, "post", "teams/", body, 201).data["parent"]["name"], "PR")
+
+    def test_mini_curator_picks_people_only_from_the_direction(self):
+        team = self.new_team()
+        zoe = self.person("zoe", self.sport)
+        found = self.api(self.leader, "get", f"teams/{team.pk}/candidates/").data
+        self.assertEqual([p["id"] for p in found], [zoe.pk])
+        self.api(self.leader, "post", f"teams/{team.pk}/members/", {"volunteer": self.bek.pk}, 400)
+        self.api(self.anna, "post", f"teams/{team.pk}/members/", {"volunteer": zoe.pk}, 403)
+
+    def test_mini_curator_cannot_change_mini_curators_or_project(self):
+        team = self.new_team()
+        self.api(self.leader, "post", f"teams/{team.pk}/members/",
+                 {"volunteer": self.anna.pk, "role": "mini_curator"}, 403)
+        self.api(self.leader, "post", f"teams/{team.pk}/remove-member/", {"volunteer": self.leader.pk}, 403)
+        self.api(self.leader, "patch", f"teams/{team.pk}/", {"title": "Другое"}, 403)
+        self.api(self.leader, "delete", f"teams/{team.pk}/", status=403)
+        self.api(self.other_curator, "delete", f"teams/{team.pk}/", status=404)
+        self.api(self.curator, "delete", f"teams/{team.pk}/", status=204)
+        self.assertEqual(Project.objects.count(), 1)  # черновик проекта остаётся
+
+    def test_removed_member_releases_open_sponsors(self):
+        team = self.new_team()
+        active, agreed = self.new_sponsor(team, self.anna), self.new_sponsor(team, self.anna, "Банк")
+        self.api(self.anna, "post", f"sponsors/{agreed.pk}/check/", {"status": "agreed"})
+        self.api(self.leader, "post", f"teams/{team.pk}/remove-member/", {"volunteer": self.anna.pk})
+        active.refresh_from_db(), agreed.refresh_from_db()
+        self.assertIsNone(active.assigned_volunteer)
+        self.assertEqual(agreed.assigned_volunteer, self.anna)
+
+    def test_deadline(self):
+        team = self.new_team()
+        path = f"teams/{team.pk}/"
+        self.api(self.anna, "patch", path, {"deadline": "18:00"}, 403)
+        self.api(self.leader, "patch", path, {"deadline": "07:00"}, 400)
+        self.assertEqual(self.api(self.leader, "patch", path, {"deadline": "18:00"}).data["deadline"], "18:00")
+        self.assertTrue(Notification.objects.filter(volunteer=self.anna, title__startswith="Дедлайн").exists())
+        self.assertFalse(Notification.objects.filter(volunteer=self.leader, title__startswith="Дедлайн").exists())
+
+    def test_curator_cannot_take_someone_elses_project(self):
+        foreign = Project.objects.create(name="Чужой", is_published=False)
+        team = self.new_team()
+        self.api(self.curator, "patch", f"teams/{team.pk}/", {"project": foreign.pk}, 404)
+        self.api(self.president, "patch", f"teams/{team.pk}/", {"project": foreign.pk})
+
+
+class SponsorTableTests(SponsorBaseTestCase):
+    def test_who_fills_the_table(self):
+        team = self.new_team()
+        body = {"sponsor_name": "x", "contact_info": "@x"}
+        self.api(self.anna, "post", f"teams/{team.pk}/sponsors/", body, 403)
+        self.api(self.bek, "post", f"teams/{team.pk}/sponsors/", body, 404)
+        for user in (self.basist, self.leader, self.curator, self.president):
+            self.api(user, "post", f"teams/{team.pk}/sponsors/", body, 201)
+
+    def test_basist_role_fills_every_team(self):
+        team = self.new_team()
+        club_basist = self.person("clubbasist", role="basist")
+        self.api(club_basist, "post", f"teams/{team.pk}/sponsors/", {"sponsor_name": "x", "contact_info": "@x"}, 201)
+        self.api(club_basist, "patch", f"teams/{team.pk}/", {"deadline": self.today}, 403)
+        self.assertFalse(self.api(club_basist, "get", "teams/").data["can_create"])
+
+    def test_volunteer_marks_only_sponsors_given_to_them(self):
+        team = self.new_team()
+        zoe = self.person("zoe", self.sport)
+        self.api(self.leader, "post", f"teams/{team.pk}/members/", {"volunteer": zoe.pk})
+        own, free = self.new_sponsor(team, self.anna), self.new_sponsor(team)
+        body = {"status": "review", "comment": "Перезвонить"}
+        self.api(zoe, "post", f"sponsors/{own.pk}/check/", body, 403)
+        self.api(self.anna, "post", f"sponsors/{own.pk}/check/", body)
+        self.api(zoe, "post", f"sponsors/{free.pk}/check/", body, 403)
+        self.api(self.basist, "patch", f"sponsors/{free.pk}/", {"assigned_volunteer": zoe.pk})
+        self.api(zoe, "post", f"sponsors/{free.pk}/check/", body)
+        free.refresh_from_db()
+        self.assertEqual((free.assigned_volunteer, free.status, free.comment), (zoe, "review", "Перезвонить"))
+        self.api(self.anna, "patch", f"sponsors/{own.pk}/", {"sponsor_name": "y"}, 403)
+        self.api(self.anna, "delete", f"sponsors/{own.pk}/", status=403)
+
+    def test_sponsor_goes_only_to_team_members(self):
+        team = self.new_team()
+        sponsor = self.new_sponsor(team)
+        self.api(self.basist, "patch", f"sponsors/{sponsor.pk}/", {"assigned_volunteer": self.bek.pk}, 400)
+        self.api(self.basist, "patch", f"sponsors/{sponsor.pk}/", {"assigned_volunteer": self.anna.pk})
+
+    def test_second_mark_of_the_day_replaces_the_first(self):
+        sponsor = self.new_sponsor(self.new_team(), self.anna)
+        for status in ("pending", "review"):
+            self.api(self.anna, "post", f"sponsors/{sponsor.pk}/check/", {"status": status})
+        self.assertEqual(SponsorCheckin.objects.get().status, "review")
+        self.api(self.anna, "post", f"sponsors/{sponsor.pk}/check/", {"status": "maybe"}, 400)
+        self.assertEqual(len(self.api(self.anna, "get", f"sponsors/{sponsor.pk}/history/").data), 1)
+        self.api(self.bek, "get", f"sponsors/{sponsor.pk}/history/", status=404)
+
+
+class DailyMarksTests(SponsorBaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.team = self.new_team(deadline="18:00")
+        self.sponsor = self.new_sponsor(self.team, self.anna)
+
+    def day(self, number):
+        return self.at(self.today + timedelta(days=number))
+
+    def mark(self, status):
+        self.api(self.anna, "post", f"sponsors/{self.sponsor.pk}/check/", {"status": status})
+
+    def anna_report(self):
+        data = self.team_data(self.curator, self.team)
+        return data["sponsors"][0]["needs_checkin"], data["report"]["volunteers"][0]["missed_days"]
+
+    def test_mark_is_expected_every_day_until_verdict(self):
+        self.assertEqual(self.anna_report(), (True, 0))
+        self.mark("review")
+        self.assertEqual(self.anna_report(), (False, 0))
+        with self.day(1):
+            self.assertEqual(self.anna_report(), (True, 0))
+        with self.day(3):
+            self.assertEqual(self.anna_report(), (True, 2))
+            self.mark("agreed")
+            self.assertEqual(self.anna_report(), (False, 2))
+        with self.day(5):
+            self.assertEqual(self.anna_report(), (False, 2))  # после согласия дни не считаются
+
+    def test_marks_are_expected_until_verdict_without_end_date(self):
+        with self.day(60):
+            self.assertEqual(self.anna_report(), (True, 59))
+            self.mark("rejected")
+        with self.day(90):
+            self.assertEqual(self.anna_report(), (False, 59))
+
+    def test_reassigned_sponsor_does_not_bring_old_misses(self):
+        with self.day(3):
+            self.api(self.basist, "patch", f"sponsors/{self.sponsor.pk}/", {"assigned_volunteer": self.leader.pk})
+        with self.day(4):
+            report = self.team_data(self.curator, self.team)["report"]["volunteers"]
+            self.assertEqual({r["name"]: r["missed_days"] for r in report}, {"Leader": 0, "Anna": 0})
+
+    def test_no_deadline_means_no_daily_marks(self):
+        self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline": None})
+        with self.day(3):
+            self.assertEqual(self.anna_report(), (False, 0))
+
+    def test_new_time_keeps_misses_but_pause_starts_over(self):
+        path = f"teams/{self.team.pk}/"
+        with self.day(3):
+            self.api(self.leader, "patch", path, {"deadline": "20:00"})
+            self.assertEqual(self.anna_report(), (True, 2))
+            self.api(self.leader, "patch", path, {"deadline": None})
+        with self.day(6):
+            self.api(self.leader, "patch", path, {"deadline": "20:00"})
+            self.assertEqual(self.anna_report(), (True, 0))
+
+    def test_teams_created_before_plans_still_work(self):
+        MiniTeamPlan.objects.all().delete()
+        self.sponsor.tracking.delete()
+        self.assertEqual(self.anna_report(), (False, 0))
+        self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline": "18:00"})
+        self.assertEqual(self.anna_report(), (True, 0))
+
+
+class ReminderTests(SponsorBaseTestCase):
+    """Дедлайн каждый день в 18:00."""
+
+    def setUp(self):
+        super().setUp()
+        with self.clock(0, 10):
+            self.team = self.new_team(deadline="18:00")
+            self.cafe = self.new_sponsor(self.team, self.anna, "Кофейня")
+            self.new_sponsor(self.team, name="Без волонтёра")
+        Notification.objects.all().delete()
+
+    def clock(self, day, hour, minute=0):
+        moment = timezone.make_aware(datetime.combine(self.today + timedelta(days=day), time(hour, minute)))
+        return mock.patch("django.utils.timezone.now", return_value=moment)
+
+    def remind(self, day, hour, minute=0):
+        """Кто и что получил в этот момент."""
+        Notification.objects.all().delete()
+        with self.clock(day, hour, minute):
+            send_due_reminders()
+        return [(n.volunteer, n.title, n.text) for n in Notification.objects.all()]
+
+    def mark(self, status, day):
+        with self.clock(day, 12):
+            self.api(self.anna, "post", f"sponsors/{self.cafe.pk}/check/", {"status": status})
+
+    def test_daily_reminder_comes_once_an_hour_before(self):
+        self.assertEqual(self.remind(0, 16, 59), [])
+        self.assertEqual(self.remind(0, 17), [(self.anna, "Отметьтесь до 18:00: Обзвон", "Сегодня нет отметки: Кофейня")])
+        self.assertEqual(self.remind(0, 17, 1), [])
+        self.assertEqual(len(self.remind(1, 17, 30)), 1)
+
+    def test_no_reminder_after_the_time_has_passed(self):
+        self.assertEqual(self.remind(0, 18), [])
+
+    def test_marked_sponsor_is_reminded_only_next_day(self):
+        self.mark("review", 1)
+        self.assertEqual(self.remind(1, 17), [])
+        self.assertEqual(len(self.remind(2, 17)), 1)
+
+    def test_reminders_stop_after_verdict(self):
+        for verdict in ("agreed", "rejected"):
+            self.mark("review", 1)
+            self.assertEqual(len(self.remind(30, 17)), 1)
+            MiniTeamPlan.objects.update(reminded_on=None)
+            self.mark(verdict, 31)
+            self.assertEqual(self.remind(32, 17), [])
+            MiniTeamPlan.objects.update(reminded_on=None)
+
+    def test_moved_deadline_reminds_again(self):
+        self.assertEqual(len(self.remind(0, 17)), 1)
+        with self.clock(0, 17, 10):
+            self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline": "21:00"})
+        self.assertEqual(self.remind(0, 17, 11), [])
+        self.assertEqual(len(self.remind(0, 20)), 1)
+
+    def test_deadline_set_within_the_hour_does_not_send_twice(self):
+        with self.clock(0, 17, 10):
+            self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline": "18:05"})
+        self.assertEqual(self.remind(0, 17, 11), [])
+
+
+class ProjectDraftTests(SponsorBaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.team = self.new_team()
+        self.project = self.team.plan.project
+        self.path = f"projects/{self.project.pk}/"
+
+    def fill(self, user=None):
+        start = timezone.now() + timedelta(days=9)
+        return self.api(user or self.curator, "patch", self.path, {
+            "title": "Описание", "category": "sport", "phone_number": "+996", "address": "Бишкек", "image": picture(),
+            "time_start": start.isoformat(), "time_end": (start + timedelta(hours=2)).isoformat()}, format="multipart")
+
+    def on_site(self):
+        return ("Турнир по футболу" in self.client.get("/projects/").content.decode(),
+                self.client.get("/projects/turnir-po-futbolu/").status_code,
+                len(self.client.get("/api/projects/recent/").json()),
+                "turnir-po-futbolu" in self.client.get("/sitemap.xml").content.decode(),
+                sum(len(d["projects"]) for d in self.client.get("/api/project-directions/").json()))
+
+    def test_draft_is_hidden_until_published(self):
+        self.fill()
+        self.assertEqual(self.on_site(), (False, 404, 0, False, 0))
+        self.assertFalse(Notification.objects.filter(title__startswith="Новый проект").exists())
+        self.api(self.curator, "post", self.path + "publish/")
+        self.assertEqual(self.on_site()[:4], (True, 200, 1, True))
+        told = Notification.objects.filter(title__startswith="Новый проект", volunteer=self.anna)
+        self.assertEqual(told.count(), 1)
+        self.api(self.curator, "patch", self.path, {"address": "Ош"})
+        self.assertEqual(told.count(), 1)
+
+    def test_incomplete_draft_is_not_published(self):
+        response = self.api(self.curator, "post", self.path + "publish/", status=400)
+        self.assertIn("обложка", str(response.data))
+
+    def test_published_project_cannot_be_emptied(self):
+        self.fill()
+        self.api(self.curator, "post", self.path + "publish/")
+        self.api(self.curator, "patch", self.path, {"address": ""}, 400)
+
+    def test_who_edits_projects(self):
+        for user in (self.other_curator, self.leader, self.basist):
+            self.api(user, "patch", self.path, {"name": "x"}, 404)
+            self.assertEqual(self.api(user, "get", "projects/").data["projects"], [])
+        self.fill(self.president)
+        self.assertEqual(self.api(self.curator, "get", "projects/").data["projects"][0]["missing"], [])
+
+    def test_same_names_get_different_addresses(self):
+        self.assertEqual(Project.objects.create(name="Турнир по футболу", is_published=False).slug,
+                         "turnir-po-futbolu-2")
+
+
+class ExcelTests(SponsorBaseTestCase):
+    def book(self, user):
+        return load_workbook(BytesIO(self.api(user, "get", "teams/excel/").content))
+
+    def test_one_sheet_per_direction_with_tables_in_a_column(self):
+        first = self.new_team(deadline="18:00")
+        self.new_team(title="Соцсети")
+        sponsor = self.new_sponsor(first, self.anna, "=1+1")
+        self.api(self.anna, "post", f"sponsors/{sponsor.pk}/check/", {"status": "agreed", "comment": "Дадут воду"})
+        self.api(self.president, "post", "teams/", {"title": "Медиа-обзвон", "leader": self.bek.pk,
+                 "parent": f"direction:{self.media.pk}", "project_name": "Фест"}, 201)
+
+        book = self.book(self.president)
+        self.assertEqual(book.sheetnames, ["Отчёт", "Медиа", "Спорт"])
+        sheet = book["Спорт"]
+        rows = [[cell.value for cell in row] for row in sheet.iter_rows()]
+        self.assertIn("Мини-команда: Обзвон, проект «Турнир по футболу», дедлайн", rows[0][0])
+        self.assertEqual(rows[1][:4], ["Спонсор", "Номер / инста / ссылка", "Вердикт", "Комментарий"])
+        self.assertEqual(rows[2][:5], ["=1+1", "+996 555 000 000", "Согласие", "Дадут воду", "Anna"])
+        self.assertEqual(sheet.cell(3, 1).data_type, "s")  # не формула
+        self.assertEqual(sheet.cell(3, 3).fill.fgColor.rgb, "00C6EFCE")
+        self.assertEqual((rows[3][0], rows[4][0]), (None, None))
+        self.assertIn("Соцсети", rows[5][0])
+
+        self.assertEqual(self.book(self.curator).sheetnames, ["Отчёт", "Спорт"])
+        self.api(self.anna, "get", "teams/excel/", status=403)
+
+    def test_sheet_names_are_valid_and_unique(self):
+        long = "Очень длинное направление клуба: спорт/здоровье "
+        for number in (1, 2):
+            direction = VolunteerDirection.objects.create(name=f"{long}{number}")
+            MiniTeam.objects.create(title="x", direction=direction)
+        names = self.book(self.president).sheetnames
+        self.assertEqual(len(set(names)), 3)
+        self.assertTrue(all(len(name) <= 31 for name in names))

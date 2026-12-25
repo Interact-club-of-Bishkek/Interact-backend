@@ -21,9 +21,6 @@ from users.views import (
     apply_distribution,
     volunteer_direction_preferences,
     ai_pdf_chat,
-    # --- НОВОЕ ДЛЯ МИНИ-КОМАНД И СПОНСОРОВ ---
-    MiniTeamViewSet,
-    SponsorTaskViewSet,
     AcceptedVolunteersPDFView,
     Stage3SimpleListPDFView,
 )
@@ -37,16 +34,11 @@ router = DefaultRouter()
 # /api/curator/submissions/
 # /api/attendance/  
 # /api/equity/
-# /api/miniteams/
-# /api/sponsors/
 router.register(r'volunteers', VolunteerViewSet, basename='volunteer')
 router.register(r'activities', VolunteerActivityViewSet, basename='vol-activity')
 router.register(r'curator/submissions', CuratorSubmissionViewSet, basename='cur-submission')
 router.register(r'attendance', AttendanceViewSet, basename='attendance')
 router.register(r'equity', EquityViewSet, basename='equity')
-# --- НОВОЕ ДЛЯ МИНИ-КОМАНД И СПОНСОРОВ ---
-router.register(r'miniteams', MiniTeamViewSet, basename='miniteam')
-router.register(r'sponsors', SponsorTaskViewSet, basename='sponsor')
 
 
 urlpatterns = [

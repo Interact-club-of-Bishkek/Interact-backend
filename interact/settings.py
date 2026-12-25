@@ -86,6 +86,7 @@ INSTALLED_APPS = [
     'feedback',
     'challenges',
     'points_window',
+    'sponsors',
 ]
 
 SITE_ID = 1

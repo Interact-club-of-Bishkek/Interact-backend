@@ -56,14 +56,14 @@ from .models import recalc_points_for
 from .models import (
     approved_points_subquery,
     AppSettings, Attendance, Recruitment, RecruitmentApplication, RecruitmentAttachment, RecruitmentQuestion, Volunteer, ActivityTask, ActivitySubmission, YellowCard, ChatSession, ChatMessage, 
-    MiniTeam, MiniTeamMembership, SponsorTask
+    MiniTeamMembership
 )
 
 from .serializers import (
     VolunteerSerializer, VolunteerLoginSerializer, VolunteerRegisterSerializer,
     RecruitmentSerializer, RecruitmentApplicationSerializer, ActivityTaskSerializer, 
     ActivitySubmissionSerializer, VolunteerDirectionSerializer, CommandSerializer,
-    VolunteerListSerializer, MiniTeamSerializer, SponsorTaskSerializer
+    VolunteerListSerializer,
 )
 
 
@@ -1231,7 +1231,7 @@ def ai_pdf_chat(request):
     try:
         loaded_docs = list(_load_rules_documents())
 
-        active_projects = Project.objects.filter(is_archived=False).order_by('-time_start')[:5] 
+        active_projects = Project.objects.filter(is_archived=False, is_published=True).order_by('-time_start')[:5] 
         projects_info = "=== АКТУАЛЬНЫЕ ПРОЕКТЫ ИЗ БАЗЫ ДАННЫХ: ===\n"
         if active_projects.exists():
             for p in active_projects:
@@ -1365,231 +1365,6 @@ def apply_distribution(request):
         settings.save()
 
     return Response({"message": f"Успешно выполнено: {action}"})
-
-class MiniTeamViewSet(viewsets.ModelViewSet):
-    permission_classes = [permissions.IsAuthenticated]
-    serializer_class = MiniTeamSerializer
-
-    def get_queryset(self):
-        # ЗАЩИТА ДЛЯ SWAGGER
-        if getattr(self, 'swagger_fake_view', False) or self.request.user.is_anonymous:
-            return MiniTeam.objects.none()
-
-        user = self.request.user
-        
-        if user.role in ['admin', 'president']:
-            return MiniTeam.objects.all()
-            
-        return MiniTeam.objects.filter(
-            Q(direction__responsible=user) | 
-            Q(command__leader=user) |
-            Q(memberships__volunteer=user)
-        ).distinct()
-
-    def perform_create(self, serializer):
-        user = self.request.user
-        user_command = Command.objects.filter(leader=user).first()
-        user_direction = VolunteerDirection.objects.filter(responsible=user).first()
-
-        miniteam = serializer.save(command=user_command, direction=user_direction)
-        leader_id = self.request.data.get('leader')
-        
-        if leader_id:
-            volunteer = get_object_or_404(Volunteer, id=leader_id)
-            MiniTeamMembership.objects.create(
-                miniteam=miniteam,
-                volunteer=volunteer,
-                role='mini_curator',
-                assigned_by=user
-            )
-
-    @action(detail=True, methods=['post'])
-    def assign_member(self, request, pk=None):
-        miniteam = self.get_object()
-        user = request.user
-        
-        is_parent_curator = (miniteam.direction and miniteam.direction.responsible == user) or \
-                            (miniteam.command and miniteam.command.leader == user)
-        is_mini_curator = MiniTeamMembership.objects.filter(
-            miniteam=miniteam, volunteer=user, role='mini_curator'
-        ).exists()
-        
-        if not (is_parent_curator or is_mini_curator or user.role in ['admin', 'president']):
-            raise PermissionDenied("У вас нет прав управлять составом этой мини-команды")
-
-        vol_id = request.data.get('volunteer_id')
-        role = request.data.get('role', 'member')
-
-        if role not in dict(MiniTeamMembership.ROLE_CHOICES).keys():
-            return Response({"error": "Недопустимая роль"}, status=400)
-
-        volunteer = get_object_or_404(Volunteer, pk=vol_id)
-        
-        membership, created = MiniTeamMembership.objects.update_or_create(
-            miniteam=miniteam, 
-            volunteer=volunteer,
-            defaults={'role': role, 'assigned_by': user}
-        )
-        
-        action_text = "добавлен" if created else "обновлен"
-        return Response({"message": f"Волонтер {volunteer.name} {action_text} с ролью {membership.get_role_display()}"})
-    
-    @action(detail=True, methods=['get'])
-    def members(self, request, pk=None):
-        miniteam = self.get_object()
-        # Проверяем, что запрашивает участник команды или куратор
-        user = request.user
-        has_access = MiniTeamMembership.objects.filter(miniteam=miniteam, volunteer=user).exists() or \
-                     user.role in ['admin', 'president', 'curator']
-        
-        if not has_access:
-            raise PermissionDenied("Нет доступа к составу этой мини-команды")
-
-        memberships = MiniTeamMembership.objects.filter(miniteam=miniteam).select_related('volunteer')
-        data = []
-        for m in memberships:
-            data.append({
-                "id": m.volunteer.id,
-                "name": m.volunteer.name or m.volunteer.login,
-                "role": m.role,
-                "role_display": m.get_role_display()
-            })
-        return Response(data)
-        
-    @action(detail=True, methods=['post'])
-    def remove_member(self, request, pk=None):
-        miniteam = self.get_object()
-        user = request.user
-        
-        is_parent_curator = (miniteam.direction and miniteam.direction.responsible == user) or \
-                            (miniteam.command and miniteam.command.leader == user)
-        is_mini_curator = MiniTeamMembership.objects.filter(
-            miniteam=miniteam, volunteer=user, role='mini_curator'
-        ).exists()
-        
-        if not (is_parent_curator or is_mini_curator or user.role in ['admin', 'president']):
-            raise PermissionDenied("У вас нет прав управлять составом этой мини-команды")
-
-        vol_id = request.data.get('volunteer_id')
-        role_to_remove = request.data.get('role')
-
-        if not vol_id or not role_to_remove:
-            return Response({"error": "ID волонтера и роль обязательны для передачи"}, status=status.HTTP_400_BAD_REQUEST)
-
-        deleted, _ = MiniTeamMembership.objects.filter(
-            miniteam=miniteam, 
-            volunteer_id=vol_id,
-            role=role_to_remove 
-        ).delete()
-
-        if deleted:
-            return Response({"message": "Роль успешно удалена"})
-        else:
-            return Response({"error": "У волонтера нет такой роли в этой мини-команде"}, status=status.HTTP_404_NOT_FOUND)
-
-class SponsorTaskViewSet(viewsets.ModelViewSet):
-    permission_classes = [permissions.IsAuthenticated]
-    serializer_class = SponsorTaskSerializer
-
-    def get_queryset(self):
-        # ЗАЩИТА ДЛЯ SWAGGER
-        if getattr(self, 'swagger_fake_view', False) or self.request.user.is_anonymous:
-            return SponsorTask.objects.none()
-
-        user = self.request.user
-        
-        if user.role in ['admin', 'president']:
-            return SponsorTask.objects.all().order_by('-created_at')
-            
-        return SponsorTask.objects.filter(
-            Q(miniteam__memberships__volunteer=user, miniteam__memberships__role__in=['basist', 'mini_curator']) |
-            Q(miniteam__direction__responsible=user) |
-            Q(miniteam__command__leader=user) |
-            Q(assigned_volunteer=user)
-        ).distinct().order_by('-created_at')
-
-    def perform_create(self, serializer):
-        user = self.request.user
-        miniteam_id = self.request.data.get('miniteam')
-        miniteam = get_object_or_404(MiniTeam, id=miniteam_id)
-        
-        # Изменяем проверку: теперь и базист, и мини-куратор (лидер мини-команды) могут добавлять спонсоров
-        is_basist_or_minileader = MiniTeamMembership.objects.filter(
-            miniteam=miniteam, 
-            volunteer=user, 
-            role__in=['basist', 'mini_curator']
-        ).exists()
-
-        is_parent_curator = (miniteam.direction and miniteam.direction.responsible == user) or \
-                            (miniteam.command and miniteam.command.leader == user)
-                            
-        if not (is_basist_or_minileader or is_parent_curator or user.role in ['admin', 'president']):
-            raise PermissionDenied("Только Базист, Мини-куратор или куратор направления могут добавлять спонсоров в базу.")
-                    
-        serializer.save()
-
-    @action(detail=True, methods=['patch'])
-    def assign_volunteer(self, request, pk=None):
-        task = self.get_object()
-        user = request.user
-        
-        # Разрешаем назначать только Базистам, Мини-кураторам и старшему руководству
-        is_basist_or_leader = MiniTeamMembership.objects.filter(
-            miniteam=task.miniteam, volunteer=user, role__in=['basist', 'mini_curator']
-        ).exists()
-        is_parent_curator = (task.miniteam.direction and task.miniteam.direction.responsible == user) or \
-                            (task.miniteam.command and task.miniteam.command.leader == user)
-                            
-        if not (is_basist_or_leader or is_parent_curator or user.role in ['admin', 'president']):
-            raise PermissionDenied("У вас нет прав назначать волонтеров на обзвон")
-
-        vol_id = request.data.get('volunteer_id')
-        
-        # Если передали пустой ID, значит снимаем волонтера
-        if not vol_id:
-            task.assigned_volunteer = None
-        else:
-            volunteer = get_object_or_404(Volunteer, pk=vol_id)
-            task.assigned_volunteer = volunteer
-            
-        task.save()
-        return Response({
-            "message": "Волонтер успешно назначен", 
-            "assigned_name": task.assigned_volunteer.name if task.assigned_volunteer else "Не назначен"
-        })
-
-    @action(detail=True, methods=['patch'])
-    def update_status(self, request, pk=None):
-        task = self.get_object()
-        user = request.user
-        
-        is_assigned = (task.assigned_volunteer == user)
-        is_basist = MiniTeamMembership.objects.filter(
-            miniteam=task.miniteam, volunteer=user, role__in=['basist', 'mini_curator']
-        ).exists()
-        
-        if not (is_assigned or is_basist or user.role in ['admin', 'president']):
-            raise PermissionDenied("У вас нет прав изменять статус этого спонсора")
-
-        new_status = request.data.get('status')
-        comment = request.data.get('comment')
-
-        if new_status:
-            if new_status not in dict(SponsorTask.STATUS_CHOICES).keys():
-                return Response({"error": "Неверный статус"}, status=400)
-            task.status = new_status
-            
-        if comment is not None:
-            task.comment = comment
-            
-        task.save()
-        
-        return Response({
-            "message": "Данные по спонсору успешно обновлены", 
-            "status": task.get_status_display(),
-            "comment": task.comment
-        })
-
 
 def extract_fio_and_phone(app, q_map):
     answers = app.answers or {}

@@ -1,0 +1,743 @@
+/* Мини-команды и база спонсоров в кабинетах.
+ *
+ * <div data-sponsor-base></div>              — волонтёр, мини-куратор, базист: свои мини-команды
+ * <div data-sponsor-base="manage"></div>     — куратор и президент: ещё проекты, отчёт и создание мини-команд
+ * <div data-sponsor-today></div>             — напоминание «отметьтесь сегодня» на другой вкладке;
+ *                                              нажатие вызывает openSponsorBase(), её определяет страница
+ *
+ * Что можно делать, решает сервер (rights в ответе). Нужен auth.js.
+ * Весь текст из базы вставляется через textContent.
+ */
+(() => {
+    'use strict';
+
+    const API = '/api/miniteams/';
+    const STATUSES = [['agreed', 'Согласие'], ['review', 'На рассмотрении'], ['rejected', 'Отказ'],
+        ['pending', 'Ожидает внимания']];
+    const STATUS_NAMES = Object.fromEntries(STATUSES);
+    const ROLES = [['member', 'Волонтёр (обзвонщик)'], ['basist', 'Базист'], ['mini_curator', 'Мини-куратор']];
+
+    const box = document.querySelector('[data-sponsor-base]');
+    const todayBox = document.querySelector('[data-sponsor-today]');
+    if (!box) return;
+    const canManage = box.dataset.sponsorBase === 'manage';
+
+    let data = null;
+    let projects = null;
+    let view = 'teams';
+    const open = new Set();      // раскрытые мини-команды
+    const crew = new Set();      // раскрытые составы
+    let editing = null;          // { id, mode: 'check' | 'edit' | 'history' }
+
+    // ---------- мелочи ----------
+
+    function el(tag, className, ...children) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        node.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false));
+        return node;
+    }
+    function button(label, kind, onClick) {
+        const node = el('button', `sb-btn sb-${kind}`, label);
+        node.type = 'button';
+        if (onClick) node.addEventListener('click', onClick);
+        return node;
+    }
+    function field(label, input) {
+        input.classList.add('sb-input');
+        return el('label', 'sb-field', el('span', '', label), input);
+    }
+    function input(type, attrs = {}) {
+        return Object.assign(el(type === 'textarea' ? 'textarea' : 'input'), type === 'textarea' ? {} : { type }, attrs);
+    }
+    function select(options, value) {
+        const node = el('select', 'sb-input', options.map(([id, name]) => new Option(name, id)));
+        if (value !== undefined && value !== null) node.value = value;
+        return node;
+    }
+    function errorLine() {
+        const node = el('p', 'sb-error');
+        node.setAttribute('role', 'alert');
+        return node;
+    }
+    // Удаление подтверждаем вторым нажатием, без системных окон
+    function confirmButton(label, question, run) {
+        let sure = false;
+        const node = button(label, 'danger', () => {
+            if (sure) return run(node);
+            sure = true;
+            node.textContent = question;
+            setTimeout(() => { sure = false; node.textContent = label; }, 4000);
+        });
+        return node;
+    }
+
+    const day = (iso) => iso.split('-').reverse().slice(0, 2).join('.');
+    const fullDay = (iso) => iso.split('-').reverse().join('.');
+    const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bishkek' }).format(new Date());
+
+    async function request(path, method = 'GET', body) {
+        const options = { method };
+        if (body instanceof FormData) options.body = body;
+        else if (body) {
+            options.headers = { 'Content-Type': 'application/json' };
+            options.body = JSON.stringify(body);
+        }
+        let res;
+        try {
+            res = await authFetch(API + path, options);
+        } catch {
+            throw new Error('Нет связи с сайтом. Попробуйте ещё раз.');
+        }
+        const result = await res.json().catch(() => null);
+        if (!res.ok) {
+            const first = result && Object.values(result)[0];
+            throw new Error((Array.isArray(first) ? first[0] : first) || `Ошибка ${res.status}`);
+        }
+        return result;
+    }
+
+    // Кнопка на время запроса выключается, ошибка пишется рядом
+    async function run(node, error, task) {
+        node.disabled = true;
+        error.textContent = '';
+        try {
+            await task();
+        } catch (err) {
+            error.textContent = err.message;
+        }
+        node.disabled = false;
+    }
+
+    function replaceTeam(team) {
+        const index = data.teams.findIndex((item) => item.id === team.id);
+        if (index < 0) data.teams.unshift(team);
+        else data.teams[index] = team;
+        render();
+    }
+
+    /** Телефон, ссылку и @инстаграм делаем нажимаемыми. */
+    function contact(text) {
+        return text.split(/(\s*[\n,;]\s*)/).map((part) => {
+            const value = part.trim();
+            let href = null;
+            if (/^https?:\/\/\S+$/i.test(value)) href = value;
+            else if (/^(www\.|instagram\.com\/|t\.me\/|wa\.me\/)\S+$/i.test(value)) href = `https://${value}`;
+            else if (/^@[\w.]+$/.test(value)) href = `https://instagram.com/${value.slice(1)}`;
+            else if (/^\+?[\d\s()-]{9,20}$/.test(value)) href = `tel:${value.replace(/[^\d+]/g, '')}`;
+            if (!href) return part;
+            const link = el('a', '', value);
+            link.href = href;
+            if (!href.startsWith('tel:')) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+            return link;
+        });
+    }
+
+    // ---------- таблица спонсоров ----------
+
+    const pill = (status) => el('span', `sb-pill sb-${status}`, STATUS_NAMES[status]);
+
+    function sponsorRows(team, sponsor) {
+        const mode = editing && editing.id === sponsor.id ? editing.mode : null;
+        const toggle = (next) => () => { editing = mode === next ? null : { id: sponsor.id, mode: next }; render(); };
+        const cell = (label, ...children) => {
+            const node = el('td', '', ...children);
+            node.dataset.label = label;
+            return node;
+        };
+        const final = ['agreed', 'rejected'].includes(sponsor.status);
+        const marked = sponsor.last_checkin === today();
+        const state = sponsor.needs_checkin ? el('b', 'sb-warn', 'Нет отметки сегодня')
+            : sponsor.last_checkin ? (marked ? 'Сегодня' : day(sponsor.last_checkin)) : '—';
+
+        const actions = el('td', 'sb-tools');
+        if (sponsor.can_check) {
+            const label = final ? 'Изменить' : 'Отметиться';
+            actions.append(button(label, sponsor.needs_checkin && sponsor.mine ? 'main' : 'plain', toggle('check')));
+        }
+        actions.append(button('История', 'plain', toggle('history')));
+        if (team.rights.fill) actions.append(button('Править', 'plain', toggle('edit')));
+
+        const row = el('tr', sponsor.mine ? 'sb-mine' : '',
+            cell('Спонсор', el('b', '', sponsor.name)),
+            cell('Контакт', ...contact(sponsor.contact)),
+            cell('Вердикт', pill(sponsor.status)),
+            cell('Комментарий', sponsor.comment || '—'),
+            cell('Волонтёр', sponsor.volunteer ? sponsor.volunteer.name : el('span', 'sb-warn', 'Не назначен')),
+            cell('Отметка', state),
+            actions);
+        if (!mode) return [row];
+        const panel = { check: checkPanel, edit: editPanel, history: historyPanel }[mode](team, sponsor);
+        const wide = el('td', 'sb-panel', panel);
+        wide.colSpan = 7;
+        return [row, el('tr', 'sb-panel-row', wide)];
+    }
+
+    function checkPanel(team, sponsor) {
+        let chosen = sponsor.status;
+        const comment = input('textarea', { rows: 2, maxLength: 1000, value: sponsor.comment });
+        const error = errorLine();
+        const choices = el('div', 'sb-choices');
+        choices.setAttribute('role', 'group');
+        choices.setAttribute('aria-label', 'Что ответил спонсор');
+        const draw = () => choices.replaceChildren(...STATUSES.map(([id, name]) => {
+            const node = button(name, `choice sb-${id}`, () => { chosen = id; draw(); });
+            node.setAttribute('aria-pressed', String(chosen === id));
+            return node;
+        }));
+        draw();
+        const save = button('Сохранить отметку', 'main', () => run(save, error, async () => {
+            const result = await request(`sponsors/${sponsor.id}/check/`, 'POST',
+                { status: chosen, comment: comment.value.trim() });
+            editing = null;
+            replaceTeam(result);
+        }));
+        return el('div', 'sb-form', el('p', 'sb-label', `${sponsor.name}: что сегодня?`), choices,
+            field('Комментарий', comment), error, el('div', 'sb-row', save));
+    }
+
+    function assigneeOptions(team) {
+        return [['', 'Не назначен'], ...team.members.map((member) => [member.id, member.name])];
+    }
+
+    function editPanel(team, sponsor) {
+        const name = input('text', { maxLength: 255, value: sponsor.name });
+        const link = input('textarea', { rows: 2, maxLength: 1000, value: sponsor.contact });
+        const options = assigneeOptions(team);
+        if (sponsor.volunteer && !team.members.some((member) => member.id === sponsor.volunteer.id)) {
+            options.push([sponsor.volunteer.id, sponsor.volunteer.name]);
+        }
+        const person = select(options, sponsor.volunteer ? sponsor.volunteer.id : '');
+        const error = errorLine();
+        const save = button('Сохранить', 'main', () => run(save, error, async () => {
+            const result = await request(`sponsors/${sponsor.id}/`, 'PATCH', {
+                sponsor_name: name.value.trim(), contact_info: link.value.trim(),
+                assigned_volunteer: person.value || null,
+            });
+            editing = null;
+            replaceTeam(result);
+        }));
+        const remove = confirmButton('Удалить спонсора', 'Точно удалить?', (node) => run(node, error, async () => {
+            const result = await request(`sponsors/${sponsor.id}/`, 'DELETE');
+            editing = null;
+            replaceTeam(result);
+        }));
+        return el('div', 'sb-form', el('div', 'sb-grid', field('Спонсор', name),
+            field('Номер, инста или ссылка', link), field('Ответственный волонтёр', person)), error,
+        el('div', 'sb-row', save, remove));
+    }
+
+    function historyPanel(team, sponsor) {
+        const list = el('ul', 'sb-history', el('li', 'sb-muted', 'Загружаем…'));
+        request(`sponsors/${sponsor.id}/history/`).then((items) => {
+            list.replaceChildren(...items.map((item) => el('li', '', el('b', '', fullDay(item.date)), ' ',
+                pill(item.status), ' ', [item.volunteer, item.comment].filter(Boolean).join(': '))));
+            if (!items.length) list.append(el('li', 'sb-muted', 'Отметок пока нет.'));
+        }).catch((err) => list.replaceChildren(el('li', 'sb-error', err.message)));
+        return list;
+    }
+
+    function sponsorTable(team) {
+        if (!team.sponsors.length) return el('p', 'sb-muted', 'Спонсоров пока нет.');
+        // Сначала то, что ждёт отметки от меня, потом остальные мои, потом вся база
+        const weight = (sponsor) => (sponsor.mine ? (sponsor.needs_checkin ? 0 : 1) : 2);
+        const sorted = [...team.sponsors].sort((a, b) => weight(a) - weight(b));
+        const head = ['Спонсор', 'Номер / инста / ссылка', 'Вердикт', 'Комментарий', 'Волонтёр', 'Отметка', ''];
+        return el('div', 'sb-scroll', el('table', 'sb-table',
+            el('thead', '', el('tr', '', head.map((title) => el('th', '', title)))),
+            el('tbody', '', sorted.flatMap((sponsor) => sponsorRows(team, sponsor)))));
+    }
+
+    function addSponsor(team) {
+        const name = input('text', { maxLength: 255, required: true });
+        const link = input('text', { maxLength: 1000, required: true, placeholder: '+996… , @insta или ссылка' });
+        const person = select(assigneeOptions(team), '');
+        const error = errorLine();
+        const save = button('Добавить', 'main');
+        save.type = 'submit';
+        const form = el('form', 'sb-form sb-add', el('p', 'sb-label', 'Новый спонсор'),
+            el('div', 'sb-grid', field('Спонсор', name), field('Номер, инста или ссылка', link),
+                field('Ответственный волонтёр', person)), error, el('div', 'sb-row', save));
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            run(save, error, async () => {
+                replaceTeam(await request(`teams/${team.id}/sponsors/`, 'POST', {
+                    sponsor_name: name.value.trim(), contact_info: link.value.trim(),
+                    assigned_volunteer: person.value || null,
+                }));
+                // Базист вносит спонсоров подряд: сразу ставим курсор в новую строку
+                box.querySelector(`[data-team="${team.id}"] .sb-add input`)?.focus();
+            });
+        });
+        return form;
+    }
+
+    // ---------- мини-команда ----------
+
+    const deadlineLine = (team) => (team.deadline ? `Дедлайн каждый день в ${team.deadline}` : 'Дедлайн не поставлен');
+
+    const counts = (report) => el('p', 'sb-counts',
+        el('span', 'sb-pill sb-agreed', `Согласие: ${report.agreed}`),
+        el('span', 'sb-pill sb-review', `На рассмотрении: ${report.review}`),
+        el('span', 'sb-pill sb-rejected', `Отказ: ${report.rejected}`),
+        el('span', 'sb-pill sb-pending', `Ожидает внимания: ${report.pending}`));
+
+    function teamCard(team) {
+        const isOpen = open.has(team.id);
+        const toggle = button(isOpen ? 'Свернуть' : 'Открыть базу', isOpen ? 'plain' : 'main', () => {
+            if (isOpen) open.delete(team.id); else open.add(team.id);
+            render();
+        });
+        toggle.setAttribute('aria-expanded', String(isOpen));
+        const leaders = team.members.filter((member) => member.role === 'mini_curator').map((member) => member.name);
+        const card = el('article', 'sb-card',
+            el('div', 'sb-head',
+                el('div', '',
+                    el('p', 'sb-kicker', team.parent.name),
+                    el('h3', 'sb-title', team.title),
+                    el('p', 'sb-muted', `Проект: ${team.project ? team.project.name : 'не указан'}`,
+                        team.project && !team.project.is_published ? ' (не готов)' : ''),
+                    el('p', 'sb-muted', `${deadlineLine(team)}. Мини-куратор: ${leaders.join(', ') || 'не назначен'}`)),
+                toggle),
+            counts(team.report));
+        if (team.report.waiting_today) {
+            card.append(el('p', 'sb-warn', `Сегодня ещё не отмечено: ${team.report.waiting_today}`));
+        }
+        card.dataset.team = team.id;
+        if (!isOpen) return card;
+
+        card.append(sponsorTable(team));
+        if (team.rights.fill) card.append(addSponsor(team));
+        if (team.rights.lead) card.append(deadlineForm(team));
+        card.append(membersBlock(team));
+        if (team.rights.manage) card.append(teamSettings(team));
+        return card;
+    }
+
+    const DEADLINE_HINT = 'До этого времени волонтёры каждый день отмечают своих спонсоров, пока не получат согласие или отказ. За час тем, кто не отметился, приходит напоминание.';
+
+    function deadlineForm(team) {
+        const time = input('time', { value: team.deadline || '', min: '08:00' });
+        const error = errorLine();
+        const save = button('Сохранить дедлайн', 'plain', () => run(save, error, async () => {
+            replaceTeam(await request(`teams/${team.id}/`, 'PATCH', { deadline: time.value || null }));
+        }));
+        return el('div', 'sb-form', el('div', 'sb-inline', field('Дедлайн на каждый день', time), save),
+            el('p', 'sb-muted', DEADLINE_HINT), error);
+    }
+
+    function membersBlock(team) {
+        const isOpen = crew.has(team.id);
+        const toggle = button(`Состав: ${team.members.length}`, 'plain', () => {
+            if (isOpen) crew.delete(team.id); else crew.add(team.id);
+            render();
+        });
+        toggle.setAttribute('aria-expanded', String(isOpen));
+        const block = el('div', 'sb-form', el('div', 'sb-row', toggle));
+        if (!isOpen) return block;
+
+        const error = errorLine();
+        const roles = team.rights.manage ? ROLES : ROLES.filter(([id]) => id !== 'mini_curator');
+        const change = (node, volunteer, role) => run(node, error, async () => {
+            replaceTeam(await request(`teams/${team.id}/members/`, 'POST', { volunteer, role }));
+        });
+        block.append(el('ul', 'sb-members', team.members.map((member) => {
+            const editable = team.rights.manage || (team.rights.lead && member.role !== 'mini_curator');
+            const row = el('li', '', el('b', '', member.name));
+            if (!editable) {
+                row.append(el('span', 'sb-muted', Object.fromEntries(ROLES)[member.role]));
+                return row;
+            }
+            const role = select(roles, member.role);
+            role.setAttribute('aria-label', `Должность: ${member.name}`);
+            role.addEventListener('change', () => change(role, member.id, role.value));
+            row.append(role, confirmButton('Убрать', 'Точно убрать?', (node) => run(node, error, async () => {
+                replaceTeam(await request(`teams/${team.id}/remove-member/`, 'POST', { volunteer: member.id }));
+            })));
+            return row;
+        })));
+
+        if (team.rights.lead) {
+            const person = select([['', 'Загружаем список…']]);
+            const role = select(roles, 'member');
+            const add = button('Добавить в команду', 'main', () => {
+                if (!person.value) { error.textContent = 'Выберите волонтёра.'; return; }
+                change(add, person.value, role.value);
+            });
+            request(`teams/${team.id}/candidates/`).then((people) => person.replaceChildren(
+                new Option(people.length ? 'Выберите волонтёра' : 'Все уже в команде', ''),
+                ...people.map((item) => new Option(item.name, item.id)),
+            )).catch((err) => { error.textContent = err.message; });
+            block.append(el('div', 'sb-grid', field(`Волонтёр (${team.parent.name})`, person), field('Должность', role)),
+                el('div', 'sb-row', add));
+        }
+        block.append(error);
+        return block;
+    }
+
+    function projectPicker(current) {
+        const options = [['new', 'Новый проект'], ...(projects?.projects || [])
+            .filter((item) => !item.is_archived || item.id === current).map((item) => [item.id, item.name])];
+        const picker = select(options, current || 'new');
+        const name = field('Название нового проекта', input('text', { maxLength: 100 }));
+        const sync = () => { name.hidden = picker.value !== 'new'; };
+        picker.addEventListener('change', sync);
+        sync();
+        return {
+            nodes: [field('Проект', picker), name],
+            value: () => (picker.value === 'new' ? { project_name: name.querySelector('input').value.trim() }
+                : { project: Number(picker.value) }),
+        };
+    }
+
+    function teamSettings(team) {
+        const title = input('text', { maxLength: 255, value: team.title });
+        const picker = projectPicker(team.project?.id);
+        const error = errorLine();
+        const save = button('Сохранить', 'plain', () => run(save, error, async () => {
+            const project = picker.value();
+            const result = await request(`teams/${team.id}/`, 'PATCH',
+                { title: title.value.trim(), ...(project.project_name === '' ? {} : project) });
+            await loadProjects();
+            replaceTeam(result);
+        }));
+        const remove = confirmButton('Удалить мини-команду', 'Удалить вместе с базой?', (node) => run(node, error, async () => {
+            await request(`teams/${team.id}/`, 'DELETE');
+            data.teams = data.teams.filter((item) => item.id !== team.id);
+            render();
+        }));
+        return el('details', 'sb-form', el('summary', '', 'Настройки мини-команды'),
+            el('div', 'sb-grid', field('Название', title), picker.nodes), error, el('div', 'sb-row', save, remove));
+    }
+
+    // ---------- новая мини-команда ----------
+
+    function newTeam() {
+        const title = input('text', { maxLength: 255, required: true });
+        const parent = select(data.parents.map((item) => [item.key, item.name]));
+        const leader = select([]);
+        const deadline = input('time', { min: '08:00' });
+        const picker = projectPicker();
+        const error = errorLine();
+        const loadPeople = async () => {
+            leader.replaceChildren(new Option('Загружаем…', ''));
+            const wanted = parent.value;
+            try {
+                const people = await request(`teams/candidates/?parent=${encodeURIComponent(wanted)}`);
+                if (wanted !== parent.value) return;
+                leader.replaceChildren(new Option(people.length ? 'Выберите волонтёра' : 'Здесь пока нет волонтёров', ''),
+                    ...people.map((item) => new Option(item.name, item.id)));
+            } catch (err) {
+                error.textContent = err.message;
+            }
+        };
+        parent.addEventListener('change', loadPeople);
+        loadPeople();
+        const save = button('Создать мини-команду', 'main');
+        save.type = 'submit';
+        const form = el('form', 'sb-card sb-form', el('h3', 'sb-title', 'Новая мини-команда'),
+            el('div', 'sb-grid', field('Название', title), field('Направление или команда', parent),
+                field('Ответственный волонтёр', leader), picker.nodes, field('Дедлайн на каждый день (можно потом)', deadline)),
+            el('p', 'sb-muted', DEADLINE_HINT),
+            el('p', 'sb-muted', 'Новый проект появится во вкладке «Проекты» как «не готов». На сайте его не видно, пока вы не заполните его и не нажмёте «Опубликовать».'),
+            error, el('div', 'sb-row', save, button('Отмена', 'plain', () => { view = 'teams'; render(); })));
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            run(save, error, async () => {
+                const team = await request('teams/', 'POST', {
+                    title: title.value.trim(), parent: parent.value, leader: leader.value,
+                    deadline: deadline.value || null, ...picker.value(),
+                });
+                await loadProjects();
+                open.add(team.id);
+                view = 'teams';
+                replaceTeam(team);
+            });
+        });
+        return form;
+    }
+
+    // ---------- проекты ----------
+
+    const localTime = (iso) => (iso ? new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Bishkek', dateStyle: 'short', timeStyle: 'short',
+    }).format(new Date(iso)).replace(' ', 'T') : '');
+
+    async function loadProjects() {
+        if (canManage) projects = await request('projects/');
+    }
+
+    function projectCard(project) {
+        const teams = data.teams.filter((team) => team.project?.id === project.id);
+        const state = project.is_archived ? ['pending', 'В архиве'] : project.is_published ? ['agreed', 'На сайте']
+            : ['review', 'Не готов'];
+        const card = el('article', 'sb-card', el('div', 'sb-head',
+            el('div', '', el('h3', 'sb-title', project.name),
+                el('p', 'sb-muted', teams.length ? `Мини-команды: ${teams.map((team) => team.title).join(', ')}`
+                    : 'Мини-команд нет')),
+            el('span', `sb-pill sb-${state[0]}`, state[1])));
+        if (!project.is_published && project.missing.length) {
+            card.append(el('p', 'sb-warn', `Осталось заполнить: ${project.missing.join(', ').toLowerCase()}`));
+        }
+        const controls = el('div', 'sb-row');
+        if (project.is_published) {
+            const link = el('a', 'sb-btn sb-plain', 'Открыть на сайте');
+            link.href = `/projects/${project.slug}/`;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            controls.append(link);
+        }
+        card.append(controls);
+
+        const details = el('details', 'sb-form', el('summary', '', project.is_published ? 'Изменить' : 'Заполнить и опубликовать'));
+        details.addEventListener('toggle', () => {
+            if (details.open && details.children.length === 1) details.append(projectForm(project));
+        });
+        card.append(details);
+        return card;
+    }
+
+    function projectForm(project) {
+        const named = (label, name, node) => { node.name = name; return field(label, node); };
+        const error = errorLine();
+        const image = input('file', { accept: 'image/*' });
+        const form = el('form', '', el('div', 'sb-grid',
+            named('Название', 'name', input('text', { maxLength: 100, required: true, value: project.name })),
+            named('Направление проекта', 'direction', select([['', 'Без направления'],
+                ...projects.directions.map((item) => [item.id, item.name])], project.direction || '')),
+            named('Категория', 'category', select([['', 'Выберите категорию'],
+                ...projects.categories.map((item) => [item.id, item.name])], project.category)),
+            named('Цена, сом (0: бесплатно)', 'price', input('number', { min: 0, value: project.price })),
+            named('Номер для записи', 'phone_number', input('tel', { maxLength: 50, value: project.phone_number })),
+            named('Адрес', 'address', input('text', { maxLength: 200, value: project.address })),
+            named('Начало', 'time_start', input('datetime-local', { value: localTime(project.time_start) })),
+            named('Конец', 'time_end', input('datetime-local', { value: localTime(project.time_end) })),
+            named(project.image ? 'Заменить обложку' : 'Обложка', 'image', image)),
+        named('Описание', 'title', input('textarea', { rows: 5, maxLength: 5000, value: project.title })),
+        el('p', 'sb-muted', 'Время бишкекское.'));
+
+        const save = async () => {
+            const body = new FormData(form);
+            if (!image.files.length) body.delete('image');
+            await request(`projects/${project.id}/`, 'PATCH', body);
+        };
+        const finish = async () => { await load(); };
+        const draft = button('Сохранить', project.is_published ? 'main' : 'plain', () => {
+            if (form.reportValidity()) run(draft, error, async () => { await save(); await finish(); });
+        });
+        const controls = el('div', 'sb-row', draft);
+        if (!project.is_published) {
+            const publish = button('Опубликовать', 'main', () => {
+                if (!form.reportValidity()) return;
+                run(publish, error, async () => {
+                    await save();
+                    await request(`projects/${project.id}/publish/`, 'POST');
+                    await finish();
+                });
+            });
+            controls.append(publish);
+            form.append(el('p', 'sb-muted', 'После публикации проект появится на сайте, а клубу придёт уведомление.'));
+        }
+        form.addEventListener('submit', (event) => event.preventDefault());
+        form.append(error, controls);
+        return form;
+    }
+
+    // ---------- отчёт ----------
+
+    function reportView() {
+        if (!data.teams.length) return [el('p', 'sb-muted', 'Мини-команд пока нет.')];
+        const groups = new Map();
+        data.teams.forEach((team) => {
+            const name = team.project ? team.project.name : 'Без проекта';
+            const key = team.project ? team.project.id : 0;
+            if (!groups.has(key)) groups.set(key, { name, teams: [] });
+            groups.get(key).teams.push(team);
+        });
+        return [...groups.values()].map(({ name, teams }) => {
+            const total = { agreed: 0, review: 0, rejected: 0, pending: 0, total: 0 };
+            teams.forEach((team) => Object.keys(total).forEach((key) => { total[key] += team.report[key]; }));
+            return el('article', 'sb-card', el('p', 'sb-kicker', 'Проект'), el('h3', 'sb-title', name),
+                el('p', 'sb-muted', `Всего спонсоров: ${total.total}`), counts(total),
+                teams.map((team) => teamReport(team)));
+        });
+    }
+
+    function teamReport(team) {
+        const { report } = team;
+        const head = ['Волонтёр', 'Спонсоров', 'Согласие', 'Рассматривают', 'Отказ', 'Ожидает', 'Пропущено дней'];
+        const cell = (label, value, className = '') => {
+            const node = el('td', className, String(value));
+            node.dataset.label = label;
+            return node;
+        };
+        const rows = report.volunteers.map((row) => el('tr', '',
+            cell(head[0], row.name), cell(head[1], row.total), cell(head[2], row.agreed), cell(head[3], row.review),
+            cell(head[4], row.rejected), cell(head[5], row.pending),
+            cell(head[6], row.missed_days, row.missed_days ? 'sb-warn' : '')));
+        return el('section', 'sb-form', el('h4', 'sb-label', `${team.title} (${team.parent.name})`),
+            el('p', 'sb-muted', `${deadlineLine(team)}. Всего ${report.total}, без волонтёра ${report.unassigned}, `
+                + `сегодня не отмечено ${report.waiting_today}.`),
+            counts(report),
+            rows.length ? el('div', 'sb-scroll', el('table', 'sb-table', el('thead', '',
+                el('tr', '', head.map((title) => el('th', '', title)))), el('tbody', '', rows))) : null);
+    }
+
+    // ---------- страница ----------
+
+    async function downloadExcel(node) {
+        const error = box.querySelector('.sb-top-error');
+        await run(node, error, async () => {
+            const res = await authFetch(`${API}teams/excel/`);
+            if (!res.ok) throw new Error('Не получилось скачать файл. Попробуйте ещё раз.');
+            const link = el('a');
+            link.href = URL.createObjectURL(await res.blob());
+            link.download = `sponsors-${today()}.xlsx`;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+        });
+    }
+
+    function toolbar() {
+        const bar = el('div', 'sb-bar');
+        if (canManage) {
+            const tabs = el('div', 'sb-tabs');
+            [['teams', 'Мини-команды'], ['projects', 'Проекты'], ['report', 'Отчёт']].forEach(([id, name]) => {
+                const tab = button(name, 'tab', () => { view = id; render(); });
+                tab.setAttribute('aria-pressed', String(view === id || (id === 'teams' && view === 'new')));
+                tabs.append(tab);
+            });
+            bar.append(tabs);
+        }
+        const actions = el('div', 'sb-row');
+        if (canManage && data.can_create && view === 'teams') {
+            actions.append(button('Создать мини-команду', 'main', () => { view = 'new'; render(); }));
+        }
+        if (data.teams.some((team) => team.rights.fill)) {
+            const excel = button('Скачать Excel', 'plain', () => downloadExcel(excel));
+            actions.append(excel);
+        }
+        bar.append(actions);
+        return bar;
+    }
+
+    function teamsView() {
+        if (!data.teams.length) {
+            return [el('p', 'sb-muted', data.can_create && canManage
+                ? 'Мини-команд пока нет. Создайте первую: у неё сразу появятся проект и база спонсоров.'
+                : 'Вас пока не добавили в мини-команду.')];
+        }
+        const groups = new Map();
+        data.teams.forEach((team) => {
+            if (!groups.has(team.parent.key)) groups.set(team.parent.key, []);
+            groups.get(team.parent.key).push(team);
+        });
+        return [...groups.values()].flat().map(teamCard);
+    }
+
+    function render() {
+        const views = {
+            teams: teamsView,
+            new: () => [newTeam()],
+            report: reportView,
+            projects: () => (projects.projects.length ? projects.projects.map(projectCard)
+                : [el('p', 'sb-muted', 'Проектов пока нет. Они появляются вместе с мини-командой.')]),
+        };
+        const top = errorLine();
+        top.classList.add('sb-top-error');
+        box.replaceChildren(toolbar(), top, el('div', 'sb-list', views[view]()));
+        renderToday();
+    }
+
+    function renderToday() {
+        if (!todayBox) return;
+        const waiting = data.teams.flatMap((team) => team.sponsors)
+            .filter((sponsor) => sponsor.mine && sponsor.needs_checkin).length;
+        todayBox.replaceChildren();
+        if (!waiting) return;
+        todayBox.append(el('div', 'sb-card sb-head', el('div', '', el('h3', 'sb-title', 'Отметьтесь по спонсорам'),
+            el('p', 'sb-muted', `Сегодня ждут отметки: ${waiting}`)),
+        button('Отметиться', 'main', () => window.openSponsorBase?.())));
+    }
+
+    async function load() {
+        try {
+            const [base] = await Promise.all([request('teams/'), loadProjects()]);
+            if (!data && base.teams.length <= 2) base.teams.forEach((team) => open.add(team.id));
+            data = base;
+            render();
+        } catch (err) {
+            box.replaceChildren(el('p', 'sb-error', err.message));
+        }
+    }
+
+    document.head.append(el('style', '', `
+        .sb-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+        .sb-tabs, .sb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .sb-card { margin-bottom: 16px; padding: 20px; border: 1px solid rgba(128,140,160,.3); border-radius: 20px; background: rgba(128,140,160,.1); color: inherit; font-size: 15px; line-height: 1.45; text-align: left; overflow-wrap: anywhere; }
+        .sb-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+        .sb-head > div { flex: 1 1 240px; min-width: 0; }
+        .sb-kicker { margin: 0 0 2px; font-size: 13px; font-weight: 700; opacity: .75; }
+        .sb-title { margin: 0; font-size: 19px; font-weight: 800; line-height: 1.25; }
+        .sb-label { margin: 0 0 8px; font-size: 15px; font-weight: 800; }
+        .sb-muted { margin: 4px 0 0; font-size: 14px; opacity: .75; }
+        .sb-warn { margin: 8px 0 0; color: #d97706; font-weight: 700; }
+        .sb-error { margin: 8px 0 0; color: #ef4444; font-size: 14px; } .sb-error:empty { display: none; }
+        .sb-counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
+        .sb-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+        .sb-agreed { background: #16a34a; color: #fff; }
+        .sb-rejected { background: #dc2626; color: #fff; }
+        .sb-review { background: #facc15; color: #1f2937; }
+        .sb-pending { background: rgba(128,140,160,.3); color: inherit; }
+        .sb-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 14px; border: 1px solid transparent; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: none; }
+        .sb-btn:disabled { opacity: .5; cursor: default; }
+        .sb-btn:focus-visible, .sb-input:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
+        .sb-main { background: #2563EB; color: #fff; }
+        .sb-plain, .sb-tab { background: transparent; border-color: rgba(128,140,160,.5); color: inherit; }
+        .sb-tab[aria-pressed="true"] { background: #2563EB; border-color: #2563EB; color: #fff; }
+        .sb-danger { background: transparent; border-color: #ef4444; color: #ef4444; }
+        .sb-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+        .sb-choice { opacity: .45; } .sb-choice[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 3px #3b82f6; }
+        .sb-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(128,140,160,.25); }
+        .sb-panel .sb-form, form.sb-card { margin-top: 0; } .sb-panel .sb-form { padding-top: 0; border-top: 0; }
+        form.sb-card { padding: 20px; border: 1px solid rgba(128,140,160,.3); }
+        .sb-form > .sb-row, .sb-form form > .sb-row { margin-top: 12px; }
+        .sb-form summary { cursor: pointer; font-weight: 700; }
+        .sb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 12px; }
+        .sb-inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; } .sb-inline .sb-field { flex: 0 1 380px; margin: 0; }
+        .sb-field { display: block; margin-top: 10px; } .sb-field[hidden] { display: none; }
+        .sb-field span { display: block; margin-bottom: 4px; font-size: 13px; opacity: .85; }
+        .sb-input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid rgba(128,140,160,.5); border-radius: 12px; background: rgba(128,140,160,.12); color: inherit; font: inherit; font-size: 16px; }
+        .sb-input option { color: #111; background: #fff; }
+        .sb-scroll { container-type: inline-size; margin-top: 16px; }
+        .sb-table { width: 100%; border-collapse: collapse; font-size: 14px; overflow-wrap: break-word; }
+        .sb-input::-webkit-calendar-picker-indicator { filter: invert(.55); }
+        .sb-table th { padding: 8px 10px; text-align: left; font-size: 13px; opacity: .75; }
+        .sb-table td { padding: 10px; border-top: 1px solid rgba(128,140,160,.25); vertical-align: top; }
+        .sb-table td .sb-warn { margin: 0; }
+        .sb-table a { color: inherit; text-decoration: underline; }
+        .sb-mine > td { background: rgba(37,99,235,.12); }
+        .sb-tools { white-space: nowrap; text-align: right; } .sb-tools .sb-btn { min-height: 36px; margin: 0 0 4px 6px; padding: 6px 10px; font-size: 13px; }
+        .sb-panel-row > td { border-top: 0; background: rgba(128,140,160,.1); }
+        .sb-history, .sb-members { margin: 12px 0 0; padding: 0; list-style: none; } .sb-history li { padding: 6px 0; }
+        .sb-members li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid rgba(128,140,160,.25); }
+        .sb-members b { flex: 1 1 160px; } .sb-members .sb-input { flex: 0 1 220px; width: auto; }
+        @media (max-width: 760px) { .sb-card, form.sb-card { padding: 16px; } }
+        /* Рядом меню: кнопки строки встают столбиком, чтобы таблица поместилась */
+        @container (max-width: 900px) { .sb-tools .sb-btn { display: flex; width: 100%; margin-left: 0; } }
+        /* Телефон: каждая строка таблицы становится карточкой */
+        @container (max-width: 680px) {
+            .sb-table thead { display: none; }
+            .sb-table, .sb-table tbody, .sb-table tr, .sb-table td { display: block; }
+            .sb-table tr { margin-bottom: 12px; border: 1px solid rgba(128,140,160,.35); border-radius: 14px; overflow: hidden; }
+            .sb-table td { display: flex; gap: 12px; padding: 8px 12px; border-top: 0; }
+            .sb-table td::before { content: attr(data-label); flex: 0 0 96px; font-size: 13px; opacity: .75; }
+            .sb-table td.sb-tools, .sb-table td.sb-panel { display: block; text-align: left; white-space: normal; }
+            .sb-table td.sb-tools::before, .sb-table td.sb-panel::before { content: none; }
+            .sb-tools .sb-btn { display: inline-flex; width: auto; min-height: 44px; margin: 0 6px 6px 0; }
+        }
+    `));
+
+    window.loadSponsorBase = load;
+    if (!canManage && localStorage.getItem('access')) load(); // напоминание нужно сразу, до открытия вкладки
+})();
