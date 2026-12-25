@@ -63,7 +63,7 @@ def _team_block(sheet, row, team):
     if plan and plan.project:
         title.append(f"проект «{plan.project.name}»")
     if plan and plan.deadline:
-        title.append(f"дедлайн {_date(plan.deadline)}")
+        title.append(f"дедлайн {_date(plan.deadline)}, {plan.deadline_time:%H:%M}")
     sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=len(HEADER))
     _write(sheet, row, [", ".join(title)], font=Font(bold=True, size=13), fill=TITLE_FILL, border=None)
     sheet.row_dimensions[row].height = 22

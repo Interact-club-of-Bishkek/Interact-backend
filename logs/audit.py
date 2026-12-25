@@ -31,7 +31,7 @@ EXCLUDED_MODELS = {"users.chatsession", "users.chatmessage",
                    # История отметок по спонсорам хранится сама, вердикт и так виден в журнале
                    "sponsors.sponsortracking", "sponsors.sponsorcheckin"}
 # Служебные поля, которые меняются сами и только засоряют журнал
-IGNORED_FIELDS = {"last_login"}
+IGNORED_FIELDS = {"last_login", "reminded_on"}
 # Значения не показываем, только факт изменения
 MASKED_FIELDS = {"password", "visible_password"}
 MASK = "••••••"

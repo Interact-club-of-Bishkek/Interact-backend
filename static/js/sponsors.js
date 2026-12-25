@@ -283,7 +283,7 @@
         if (!team.deadline) return 'Дедлайна нет';
         const left = Math.round((new Date(team.deadline) - new Date(today())) / 86400000);
         const rest = left < 0 ? 'прошёл' : left === 0 ? 'сегодня' : `осталось ${plural(left, 'день', 'дня', 'дней')}`;
-        return `Дедлайн ${fullDay(team.deadline)}, ${rest}`;
+        return `Дедлайн ${fullDay(team.deadline)} в ${team.deadline_time}, ${rest}`;
     }
 
     const counts = (report) => el('p', 'sb-counts',
@@ -324,14 +324,19 @@
         return card;
     }
 
+    const timeInput = (value) => input('time', { value: value || '20:00', min: '08:00', required: true });
+    const REMINDER = 'За час до этого времени волонтёрам приходит напоминание: каждый день тем, кто не отметился, а в последний день всем, у кого нет согласия или отказа.';
+
     function deadlineForm(team) {
+        const time = timeInput(team.deadline_time);
         const date = input('date', { value: team.deadline || '', min: today() });
         const error = errorLine();
         const save = button('Сохранить дедлайн', 'plain', () => run(save, error, async () => {
-            replaceTeam(await request(`teams/${team.id}/`, 'PATCH', { deadline: date.value || null }));
+            replaceTeam(await request(`teams/${team.id}/`, 'PATCH',
+                { deadline: date.value || null, deadline_time: time.value || undefined }));
         }));
         return el('div', 'sb-form', el('div', 'sb-inline', field('Дедлайн: до этого дня отмечаются каждый день', date),
-            save), error);
+            field('Время', time), save), el('p', 'sb-muted', REMINDER), error);
     }
 
     function membersBlock(team) {
@@ -425,6 +430,7 @@
         const parent = select(data.parents.map((item) => [item.key, item.name]));
         const leader = select([]);
         const deadline = input('date', { min: today() });
+        const time = timeInput();
         const picker = projectPicker();
         const error = errorLine();
         const loadPeople = async () => {
@@ -445,7 +451,9 @@
         save.type = 'submit';
         const form = el('form', 'sb-card sb-form', el('h3', 'sb-title', 'Новая мини-команда'),
             el('div', 'sb-grid', field('Название', title), field('Направление или команда', parent),
-                field('Ответственный волонтёр', leader), picker.nodes, field('Дедлайн (можно поставить потом)', deadline)),
+                field('Ответственный волонтёр', leader), picker.nodes, field('Дедлайн (можно поставить потом)', deadline),
+                field('Время дедлайна', time)),
+            el('p', 'sb-muted', REMINDER),
             el('p', 'sb-muted', 'Новый проект появится во вкладке «Проекты» как «не готов». На сайте его не видно, пока вы не заполните его и не нажмёте «Опубликовать».'),
             error, el('div', 'sb-row', save, button('Отмена', 'plain', () => { view = 'teams'; render(); })));
         form.addEventListener('submit', (event) => {
@@ -453,7 +461,7 @@
             run(save, error, async () => {
                 const team = await request('teams/', 'POST', {
                     title: title.value.trim(), parent: parent.value, leader: leader.value,
-                    deadline: deadline.value || null, ...picker.value(),
+                    deadline: deadline.value || null, deadline_time: time.value || undefined, ...picker.value(),
                 });
                 await loadProjects();
                 open.add(team.id);

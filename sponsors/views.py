@@ -1,3 +1,6 @@
+from datetime import datetime
+
+from django.core.validators import MinValueValidator
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
@@ -16,11 +19,11 @@ from users.models import MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
 
 from .access import Access, candidates
 from .excel import workbook
-from .models import MiniTeamPlan, SponsorCheckin
+from .models import EARLIEST_TIME, MiniTeamPlan, SponsorCheckin
+from .reminders import BASE_URL
 from .serializers import CheckinInputSerializer, ProjectFormSerializer, SponsorInputSerializer, team_data
 from .services import person_name, plan_of, teams_with_data
 
-BASE_URL = "/cabinet/?tab=miniboard"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -32,11 +35,16 @@ class TeamInputSerializer(serializers.Serializer):
     project_name = serializers.CharField(max_length=100, allow_blank=True, required=False)
     deadline = serializers.DateField(allow_null=True, required=False)
 
-    def validate_deadline(self, value):
-        plan = self.context.get("plan")
-        if value and value < timezone.localdate() and value != (plan and plan.deadline):
-            raise serializers.ValidationError("Дедлайн уже прошёл, выберите другой день.")
-        return value
+    deadline_time = serializers.TimeField(required=False, validators=[
+        MinValueValidator(EARLIEST_TIME, "Время дедлайна — не раньше 08:00.")])
+
+    def validate(self, data):
+        plan = self.context.get("plan") or MiniTeamPlan()
+        old = plan.deadline, plan.deadline_time
+        day, time = new = data.get("deadline", old[0]), data.get("deadline_time", old[1])
+        if day and new != old and timezone.make_aware(datetime.combine(day, time)) <= timezone.now():
+            raise serializers.ValidationError({"deadline": "Дедлайн уже прошёл, выберите другой день или время."})
+        return data
 
 
 class BaseViewSet(viewsets.GenericViewSet):
@@ -92,9 +100,17 @@ class TeamViewSet(BaseViewSet):
                 plan.project = get_object_or_404(_projects(self.access), pk=pk) if pk else None
 
     @staticmethod
+    def _set_deadline(plan, data):
+        """Возвращает, изменился ли дедлайн."""
+        old = plan.deadline, plan.deadline_time
+        plan.deadline = data.get("deadline", plan.deadline)
+        plan.deadline_time = data.get("deadline_time", plan.deadline_time)
+        return (plan.deadline, plan.deadline_time) != old
+
+    @staticmethod
     def _announce_deadline(team, plan):
         send(Volunteer.objects.filter(miniteam_roles__miniteam=team, miniteam_roles__role__in=("member", "basist")),
-             f"Дедлайн {plan.deadline:%d.%m}: {team.title}",
+             f"Дедлайн {plan.deadline:%d.%m} в {plan.deadline_time:%H:%M}: {team.title}",
              "Каждый день отмечайте, что ответил спонсор, пока не будет согласия или отказа.", BASE_URL)
 
     @transaction.atomic
@@ -116,7 +132,8 @@ class TeamViewSet(BaseViewSet):
         if leader is None:
             raise ValidationError({"leader": "Выберите ответственного волонтёра из этого направления или команды."})
         team.save()
-        plan = MiniTeamPlan(miniteam=team, deadline=data.get("deadline"))
+        plan = MiniTeamPlan(miniteam=team)
+        self._set_deadline(plan, data)
         self._set_project(plan, data)
         plan.save()
         MiniTeamMembership.objects.create(miniteam=team, volunteer=leader, role="mini_curator",
@@ -129,7 +146,7 @@ class TeamViewSet(BaseViewSet):
     def partial_update(self, request, pk=None):
         team = self.get_object()
         self.allow(self.access.lead(team))
-        if set(request.data) - {"deadline"}:
+        if set(request.data) - {"deadline", "deadline_time"}:
             self.allow(self.access.manage(team), "Название и проект меняет куратор.")
         plan = plan_of(team) or MiniTeamPlan(miniteam=team)
         serializer = TeamInputSerializer(data=request.data, partial=True, context={"plan": plan})
@@ -139,9 +156,7 @@ class TeamViewSet(BaseViewSet):
             team.title = data["title"]
             team.save()
         self._set_project(plan, data)
-        moved = "deadline" in data and data["deadline"] != plan.deadline
-        if moved:
-            plan.deadline = data["deadline"]
+        moved = self._set_deadline(plan, data)
         plan.save()
         if moved and plan.deadline:
             self._announce_deadline(team, plan)

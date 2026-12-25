@@ -59,6 +59,7 @@ def team_data(team, access, today):
         "parent": {"key": key, "name": name},
         "project": project and {"id": project.pk, "name": project.name, "is_published": project.is_published},
         "deadline": plan.deadline if plan else None,
+        "deadline_time": f"{plan.deadline_time:%H:%M}" if plan else "",
         "rights": {"manage": access.manage(team), "lead": access.lead(team), "fill": fill},
         "members": [{"id": m.volunteer_id, "name": person_name(m.volunteer), "role": m.role,
                      "role_display": m.get_role_display()}

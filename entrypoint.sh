@@ -14,6 +14,9 @@ python manage.py migrate --noinput
 echo "Сбор статических файлов..."
 python manage.py collectstatic --noinput
 
+# Напоминания о дедлайнах спонсоров: проверка раз в минуту, после сбоя запускается снова
+(while true; do python manage.py send_deadline_reminders --loop || true; sleep 60; done) &
+
 # Запуск Gunicorn
 echo "Запуск Gunicorn..."
 exec gunicorn interact.wsgi:application --bind 0.0.0.0:8000 --workers 3

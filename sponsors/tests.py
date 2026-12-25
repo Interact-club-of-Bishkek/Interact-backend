@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from io import BytesIO
 from unittest import mock
 
@@ -14,6 +14,7 @@ from directions.models import VolunteerDirection
 from notifications.models import Notification
 from projects.models import Project
 from sponsors.models import MiniTeamPlan, SponsorCheckin
+from sponsors.reminders import send_due_reminders
 from users.models import MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
 
 API = "/api/miniteams/"
@@ -246,8 +247,76 @@ class DailyMarksTests(SponsorBaseTestCase):
         MiniTeamPlan.objects.all().delete()
         self.sponsor.tracking.delete()
         self.assertEqual(self.anna_report(), (False, 0))
-        self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline": self.today})
+        self.api(self.leader, "patch", f"teams/{self.team.pk}/",
+                 {"deadline": self.today, "deadline_time": "23:59:59"})
         self.assertEqual(self.anna_report(), (True, 0))
+
+
+class ReminderTests(SponsorBaseTestCase):
+    """Дедлайн через два дня в 18:00."""
+
+    def setUp(self):
+        super().setUp()
+        with self.clock(0, 10):
+            self.team = self.new_team(deadline=self.today + timedelta(days=2), deadline_time="18:00")
+            self.cafe = self.new_sponsor(self.team, self.anna, "Кофейня")
+            self.new_sponsor(self.team, name="Без волонтёра")
+        Notification.objects.all().delete()
+
+    def clock(self, day, hour, minute=0):
+        moment = timezone.make_aware(datetime.combine(self.today + timedelta(days=day), time(hour, minute)))
+        return mock.patch("django.utils.timezone.now", return_value=moment)
+
+    def remind(self, day, hour, minute=0):
+        """Кто и что получил в этот момент."""
+        Notification.objects.all().delete()
+        with self.clock(day, hour, minute):
+            send_due_reminders()
+        return [(n.volunteer, n.title, n.text) for n in Notification.objects.all()]
+
+    def mark(self, status, day):
+        with self.clock(day, 12):
+            self.api(self.anna, "post", f"sponsors/{self.cafe.pk}/check/", {"status": status})
+
+    def test_daily_reminder_comes_once_an_hour_before(self):
+        self.assertEqual(self.remind(0, 16, 59), [])
+        self.assertEqual(self.remind(0, 17), [(self.anna, "Отметьтесь до 18:00: Обзвон", "Сегодня нет отметки: Кофейня")])
+        self.assertEqual(self.remind(0, 17, 1), [])
+        self.assertEqual(len(self.remind(1, 17, 30)), 1)
+
+    def test_no_reminder_after_the_time_has_passed(self):
+        self.assertEqual(self.remind(0, 18), [])
+        self.assertEqual(self.remind(3, 17), [])
+
+    def test_marked_sponsor_is_not_reminded_until_the_last_day(self):
+        self.mark("review", 1)
+        self.assertEqual(self.remind(1, 17), [])
+        self.mark("review", 2)
+        self.assertEqual(self.remind(2, 17), [(self.anna, "Дедлайн сегодня в 18:00: Обзвон",
+                                               "Ещё нет согласия или отказа: Кофейня")])
+
+    def test_sponsor_with_verdict_is_not_reminded(self):
+        self.mark("agreed", 2)
+        self.assertEqual(self.remind(2, 17), [])
+
+    def test_moved_deadline_reminds_again(self):
+        self.assertEqual(len(self.remind(0, 17)), 1)
+        with self.clock(0, 17, 10):
+            self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline_time": "21:00"})
+        self.assertEqual(self.remind(0, 17, 11), [])
+        self.assertEqual(len(self.remind(0, 20)), 1)
+
+    def test_deadline_set_within_the_hour_does_not_send_twice(self):
+        with self.clock(0, 17, 10):
+            self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline_time": "18:05"})
+        self.assertEqual(self.remind(0, 17, 11), [])
+
+    def test_time_limits(self):
+        path = f"teams/{self.team.pk}/"
+        with self.clock(0, 15):
+            self.api(self.leader, "patch", path, {"deadline_time": "07:00"}, 400)
+            self.api(self.leader, "patch", path, {"deadline": self.today, "deadline_time": "14:00"}, 400)
+            self.api(self.leader, "patch", path, {"deadline": self.today, "deadline_time": "16:00"})
 
 
 class ProjectDraftTests(SponsorBaseTestCase):
