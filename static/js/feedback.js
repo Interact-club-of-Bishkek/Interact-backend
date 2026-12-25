@@ -14,7 +14,7 @@
     const API = '/api/feedback/';
     const TEXTS = {
         ru: {
-            write: 'Написать президенту', goes: 'Все обращения идут президенту.',
+            write: 'Написать президенту', goes: 'Все обращения идут президенту. Жалобу увидит только он и администраторы сайта.',
             kinds: { idea: 'Идея', complaint: 'Жалоба' }, title: 'Коротко, о чём', text: 'Подробности (не обязательно)',
             public: 'Публично: увидит весь клуб и сможет поддержать',
             anonymous: 'Анонимно: имя не увидит никто, даже президент',
@@ -25,7 +25,7 @@
             offline: 'Нет связи. Проверьте интернет и попробуйте ещё раз.',
         },
         en: {
-            write: 'Write to the president', goes: 'Every message goes to the president.',
+            write: 'Write to the president', goes: 'Every message goes to the president. Only the president and the site administrators see complaints.',
             kinds: { idea: 'Idea', complaint: 'Complaint' }, title: 'In a few words', text: 'Details (optional)',
             public: 'Public: the whole club will see it and can support it',
             anonymous: 'Anonymous: nobody sees your name, not even the president',
@@ -196,6 +196,7 @@
         const text = Object.assign(el('textarea', 'mt-input'), { rows: 4, maxLength: 2000 });
         const open = Object.assign(el('input'), { type: 'checkbox' });
         const anonymous = Object.assign(el('input'), { type: 'checkbox' });
+        const publicLabel = el('label', 'fb-check', open, el('span', '', t.public));
         const error = live('mt-error', 'alert');
         const done = live('mt-state mt-ok', 'status');
         const submit = el('button', 'mt-btn mt-yes', t.send);
@@ -203,17 +204,20 @@
         const form = el('form', 'mt-card mt-form',
             el('h3', 'mt-title', t.write),
             el('p', 'mt-muted', t.goes),
-            choice(t.kinds, kind, (key) => { kind = key; }),
+            choice(t.kinds, kind, (key) => {
+                kind = key;
+                publicLabel.hidden = kind === 'complaint'; // публичными бывают только идеи
+            }),
             el('label', 'mt-field', el('span', '', t.title), title),
             el('label', 'mt-field', el('span', '', t.text), text),
-            el('label', 'fb-check', open, el('span', '', t.public)),
+            publicLabel,
             el('label', 'fb-check', anonymous, el('span', '', t.anonymous)), error, done, submit);
         form.addEventListener('input', () => { done.textContent = ''; });
         form.addEventListener('submit', (event) => {
             event.preventDefault();
             run(submit, error, async () => {
                 const item = await request('', 'POST', {
-                    kind, title: title.value, text: text.value, is_anonymous: anonymous.checked, is_public: open.checked,
+                    kind, title: title.value, text: text.value, is_anonymous: anonymous.checked, is_public: kind === 'idea' && open.checked,
                 });
                 form.reset();
                 done.textContent = t.sent;
@@ -283,7 +287,7 @@
         .fb-badge { padding: 3px 10px; border-radius: 9px; background: #475569; color: #fff; font-size: 12px; font-weight: 700; }
         .fb-review { background: #92400e; } .fb-accepted { background: #1d4ed8; } .fb-done { background: #15803d; } .fb-complaint { background: #b91c1c; } .fb-idea { background: #6d28d9; }
         .fb-reply { margin-top: 12px; padding: 12px 14px; border-left: 3px solid #2563EB; border-radius: 0 12px 12px 0; background: rgba(37,99,235,.12); }
-        .fb-check { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 8px; cursor: pointer; } .fb-check input { flex: none; width: 22px; height: 22px; accent-color: #2563EB; }
+        .fb-check { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 8px; cursor: pointer; } .fb-check[hidden] { display: none; } .fb-check input { flex: none; width: 22px; height: 22px; accent-color: #2563EB; }
         .fb-own:empty { display: none; } .fb-own .mt-btn { flex: 0 1 auto; }
         .fb-vote { min-height: 44px; padding: 0 16px; border: 1px solid rgba(128,140,160,.5); border-radius: 14px; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; } .fb-vote[aria-pressed=true] { border-color: #2563EB; background: #2563EB; color: #fff; }
     `));

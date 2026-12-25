@@ -16,6 +16,11 @@ class AppealSerializer(serializers.ModelSerializer):
                   "votes", "voted", "mine")
         read_only_fields = ("status", "reply")
 
+    def validate(self, data):
+        if data["kind"] == "complaint" and data.get("is_public"):
+            raise serializers.ValidationError({"is_public": "Жалобу нельзя сделать публичной, её видит только президент."})
+        return data
+
     def get_mine(self, appeal):
         return appeal.author_id == self.context["request"].user.pk
 

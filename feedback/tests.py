@@ -39,7 +39,7 @@ class FeedbackTests(TestCase):
         self.assertEqual(self.write(self.person("cur", role="curator")).status_code, 201)
 
     def test_public_appeal_and_votes(self):
-        appeal = self.write(self.anna, is_public=True, is_anonymous=True).json()
+        appeal = self.write(self.anna, kind="idea", is_public=True, is_anonymous=True).json()
         self.assertEqual((appeal["mine"], appeal["votes"]), (True, 0))
         seen = self.api(self.bek).get(self.url).json()[0]
         self.assertEqual((seen["author"], seen["mine"]), (None, False))
@@ -50,10 +50,14 @@ class FeedbackTests(TestCase):
         self.assertEqual(self.api(self.bek).post(vote, {"voted": False}, format="json").json()["votes"], 0)
         self.assertEqual(self.api(self.bek).delete(f"{self.url}{appeal['id']}/").status_code, 403)
 
+    def test_complaint_is_never_public(self):
+        self.assertEqual(self.write(self.anna, is_public=True).status_code, 400)
+        self.assertEqual(self.write(self.anna, is_public=False).status_code, 201)
+
     def test_president_can_hide_but_not_publish(self):
         def reply(appeal, **extra):
             return self.api(self.president).post(f"{self.url}{appeal['id']}/reply/", {"status": "new", **extra}, format="json")
-        public, private = self.write(self.anna, is_public=True).json(), self.write(self.anna).json()
+        public, private = self.write(self.anna, kind="idea", is_public=True).json(), self.write(self.anna).json()
         self.assertFalse(private["is_public"])
         self.assertTrue(reply(public).json()["is_public"])
         self.assertFalse(reply(public, is_public=False).json()["is_public"])
