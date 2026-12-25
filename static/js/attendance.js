@@ -1,7 +1,8 @@
-/* Посещаемость в панели куратора.
+/* Посещаемость в панелях куратора и президента.
  *
  * <div data-attendance></div> — таблица за месяц: строки — волонтёры направления, столбцы — собрания из базы.
  * Нажатие на ячейку меняет отметку: был → не был → уваж. → пусто. Отметки уходят кнопкой «Сохранить».
+ * <div data-attendance="view"></div> — та же таблица только для просмотра (панель президента).
  * loadAttendance() загружает таблицу при открытии вкладки. Тот же журнал ведёт пристав в /bailiff-panel/.
  * Стили mt-* берутся из meetings.js. Нужен auth.js. Весь текст из базы вставляется через textContent.
  */
@@ -14,6 +15,7 @@
     const LABELS = { '': '—', present: 'был', absent: 'не был', excused: 'уваж.', late: 'опоздал' };
     const box = document.querySelector('[data-attendance]');
     if (!box) return;
+    const viewOnly = box.dataset.attendance === 'view';
 
     let directions = null;
     let direction = '';
@@ -102,7 +104,7 @@
 
     function cell(person, date) {
         const answer = person.answers[date];
-        const node = button('', 'at-mark', () => {
+        const node = viewOnly ? el('span', '') : button('', 'at-mark', () => {
             setMark(person, date, NEXT[mark(person, date)]);
             draw();
             drawSave();
@@ -112,7 +114,7 @@
             const status = mark(person, date);
             node.className = `at-mark at-${status || 'none'}`;
             node.textContent = LABELS[status];
-            node.setAttribute('aria-label', `${person.name}, ${dayName(date)}: ${status ? LABELS[status] : 'не отмечен'}`);
+            if (!viewOnly) node.setAttribute('aria-label', `${person.name}, ${dayName(date)}: ${status ? LABELS[status] : 'не отмечен'}`);
         };
         draw();
         return el('td', '', node, answer
@@ -132,7 +134,7 @@
                 renderTable();
             });
             all.setAttribute('aria-label', `${dayName(date)}: отметить остальных «был»`);
-            return el('th', '', el('b', '', dayName(date)), el('span', 'at-title', (meetings[date] || []).join(', ')), all);
+            return el('th', '', el('b', '', dayName(date)), el('span', 'at-title', (meetings[date] || []).join(', ')), viewOnly ? null : all);
         }));
         head.querySelectorAll('th').forEach((node) => { node.scope = 'col'; });
         const rows = volunteers.map((person) => {
@@ -208,7 +210,9 @@
                 if (directions.length) {
                     direction = String(directions[0].id);
                     box.replaceChildren(toolbar(),
-                        el('p', 'mt-muted at-hint', 'Нажимайте на ячейку, чтобы сменить отметку: был, не был, уваж. Потом нажмите «Сохранить».'),
+                        el('p', 'mt-muted at-hint', viewOnly
+                            ? 'Отметки ставят кураторы направлений и пристав.'
+                            : 'Нажимайте на ячейку, чтобы сменить отметку: был, не был, уваж. Потом нажмите «Сохранить».'),
                         place, message, saveButton);
                 }
             }
@@ -241,6 +245,7 @@
         .at-title { display: block; margin: 2px auto 0; max-width: 150px; font-size: 12px; font-weight: 400; opacity: .75; }
         .at-all { min-height: 36px; margin-top: 4px; padding: 0 10px; border-radius: 10px; font-size: 12px; font-weight: 700; text-decoration: underline; }
         .at-mark { width: 100%; min-height: 44px; border-radius: 12px; font-weight: 800; } .at-none { border: 1px dashed rgba(128,140,160,.6); opacity: .8; }
+        span.at-mark { display: flex; align-items: center; justify-content: center; } span.at-none { border: 0; }
         .at-present { background: #15803d; color: #fff; } .at-absent { background: #b91c1c; color: #fff; } .at-excused { background: #1d4ed8; color: #fff; } .at-late { background: #92400e; color: #fff; }
         .at-answer { display: block; max-width: 160px; margin: 4px auto 0; font-size: 12px; line-height: 1.3; opacity: .8; overflow-wrap: anywhere; }
         .at-save { position: sticky; bottom: 16px; z-index: 4; display: block; width: 100%; max-width: 360px; margin: 16px auto 0; box-shadow: 0 8px 24px rgba(0,0,0,.4); } .at-save[hidden] { display: none; }
