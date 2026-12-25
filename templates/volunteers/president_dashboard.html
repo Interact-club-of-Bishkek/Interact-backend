@@ -42,6 +42,7 @@
     {% include "volunteers/_auth.html" %}
     {% include "volunteers/_meetings.html" %}
     {% include "volunteers/_notifications.html" %}
+    {% include "volunteers/_ideas.html" %}
     {% include "volunteers/_stats.html" %}
 </head>
 <body class="flex h-screen overflow-hidden relative">
@@ -75,6 +76,9 @@
             </button>
             <button onclick="switchTab('notify')" id="tab-notify" class="side-btn">
                 <i class="fas fa-bell w-5"></i> Уведомления
+            </button>
+            <button onclick="switchTab('ideas')" id="tab-ideas" class="side-btn">
+                <i class="fas fa-lightbulb w-5"></i> Ящик идей <span data-ideas-count hidden></span>
             </button>
             <button onclick="switchTab('members')" id="tab-members" class="side-btn">
                 <i class="fas fa-user-cog w-5"></i> Волонтёры
@@ -156,6 +160,10 @@
         <!-- Собрания -->
         <section id="sec-notify" class="pb-20 hidden">
             <div data-notifications-send></div>
+        </section>
+
+        <section id="sec-ideas" class="pb-20 hidden">
+            <div data-ideas="manage"></div>
         </section>
 
         <section id="sec-meetings" class="pb-20 hidden">
@@ -642,18 +650,19 @@
             state.activeTab = tab;
             state.filterValue = 'all';
             
-            ['commands', 'volunteers', 'stats', 'meetings', 'notify', 'members', 'settings'].forEach(t => {
+            ['commands', 'volunteers', 'stats', 'meetings', 'notify', 'ideas', 'members', 'settings'].forEach(t => {
                 document.getElementById('tab-' + t).classList.toggle('active', tab === t);
                 document.getElementById('sec-' + t).classList.toggle('hidden', tab !== t);
             });
 
-            const isManageTab = ['stats', 'meetings', 'notify', 'members', 'settings'].includes(tab);
+            const isManageTab = ['stats', 'meetings', 'notify', 'ideas', 'members', 'settings'].includes(tab);
             document.getElementById('appControls').classList.toggle('hidden', isManageTab);
             if (isManageTab) {
-                const titles = { stats: 'Статистика', meetings: 'Собрания', notify: 'Уведомления', members: 'Волонтёры', settings: 'Настройки сайта' };
+                const titles = { stats: 'Статистика', meetings: 'Собрания', notify: 'Уведомления', ideas: 'Ящик идей', members: 'Волонтёры', settings: 'Настройки сайта' };
                 document.getElementById('pageTitle').innerText = titles[tab];
                 if (tab === 'stats') loadStats();
                 else if (tab === 'meetings') loadMeetings();
+                else if (tab === 'ideas') loadIdeas();
                 else if (tab === 'members') loadMembers(true);
                 else if (tab === 'settings') loadSettings();
                 if (window.innerWidth < 768) closeSidebar();

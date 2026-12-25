@@ -77,6 +77,7 @@ urlpatterns = [
     path('', include('password_reset.urls')),  # Сброс пароля по почте
     path('', include('notifications.urls')),   # Push-уведомления
     path('', include('meetings.urls')),        # Собрания
+    path('', include('ideas.urls')),           # Ящик идей
     path('', include('stats.urls')),           # Статистика и итоги года
 
     # ------------------ Swagger ------------------

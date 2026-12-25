@@ -83,6 +83,7 @@ INSTALLED_APPS = [
     'notifications',
     'stats',
     'meetings',
+    'ideas',
     'points_window',
 ]
 

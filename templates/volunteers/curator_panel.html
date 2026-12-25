@@ -158,6 +158,7 @@
     {% include "volunteers/_auth.html" %}
     {% include "volunteers/_meetings.html" %}
     {% include "volunteers/_notifications.html" %}
+    {% include "volunteers/_ideas.html" %}
     {% include "volunteers/_year.html" %}
 </head>
 <body>
@@ -186,6 +187,7 @@
             <button onclick="switchTab('apps')" id="side_apps" class="side-btn"><i class="fas fa-rocket w-6 text-center"></i> Набор в команды</button>
             <button onclick="switchTab('sponsors')" id="side_sponsors" class="side-btn"><i class="fas fa-headset w-6 text-center"></i> База спонсоров</button>
             <button onclick="switchTab('meetings')" id="side_meetings" class="side-btn"><i class="fas fa-calendar-check w-6 text-center"></i> Собрания</button>
+            <button onclick="switchTab('ideas')" id="side_ideas" class="side-btn"><i class="fas fa-lightbulb w-6 text-center"></i> Ящик идей</button>
             <button onclick="switchTab('notifications')" id="side_notifications" class="side-btn"><i class="fas fa-bell w-6 text-center"></i> Уведомления <span data-notifications-count hidden></span></button>
         </nav>
         <div class="p-6 border-t border-white/5">
@@ -227,6 +229,10 @@
 
         <div id="secMeetings" class="hidden section-view">
             <div data-meetings-manage></div>
+        </div>
+
+        <div id="secIdeas" class="hidden section-view">
+            <div data-ideas></div>
         </div>
 
         <div id="secNotifications" class="hidden section-view">
@@ -614,10 +620,12 @@
             apps: 'Набор в команды',
             sponsors: 'База спонсоров',
             meetings: 'Собрания',
+            ideas: 'Ящик идей',
             notifications: 'Уведомления'
         };
         document.getElementById('pageTitle').innerText = titles[tab];
         if (tab === 'meetings') loadMeetings();
+        if (tab === 'ideas') loadIdeas();
         if (tab === 'notifications') openNotifications();
 
         document.querySelectorAll('.section-view').forEach(s => s.classList.add('hidden'));
