@@ -62,5 +62,5 @@ docker compose exec backend python manage.py createsuperuser</code></pre>
   <li>Код действует 15 минут, на один код даётся 5 попыток, писем не больше 3 в час.</li>
   <li>После такого сброса поле «Пароль (видимый)» очищается: пароль, который человек придумал сам, админы не видят.</li>
   <li>Все запросы видны в админке в разделе «Коды сброса пароля» (без самих кодов).</li>
-  <li>Почта для отправки настраивается в <code>.env</code>: <code>EMAIL_HOST</code>, <code>EMAIL_PORT</code>, <code>EMAIL_HOST_USER</code>, <code>EMAIL_HOST_PASSWORD</code>, <code>DEFAULT_FROM_EMAIL</code>. Пока <code>EMAIL_HOST</code> пуст, сброс выключен и сайт сообщает об этом.</li>
+  <li>Почта для отправки настраивается в <code>.env</code>: <code>EMAIL_HOST</code>, <code>EMAIL_PORT</code>, <code>EMAIL_HOST_USER</code>, <code>EMAIL_HOST_PASSWORD</code>, <code>DEFAULT_FROM_EMAIL</code>. Пока сервер, логин или пароль почты не заданы, сброс выключен и сайт сообщает об этом.</li>
 </ul>

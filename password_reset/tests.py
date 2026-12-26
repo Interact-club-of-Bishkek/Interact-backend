@@ -1,3 +1,5 @@
+from unittest import mock
+
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -11,7 +13,7 @@ def code_from_mail():
     return mail.outbox[-1].subject.rsplit(" ", 1)[-1]
 
 
-@override_settings(EMAIL_HOST="smtp.test")
+@override_settings(EMAIL_HOST="smtp.test", EMAIL_HOST_USER="club@test", EMAIL_HOST_PASSWORD="secret")
 class PasswordResetTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -79,10 +81,31 @@ class PasswordResetTests(TestCase):
             self.assertEqual(self.confirm(first).status_code, 400)
         self.assertEqual(PasswordResetCode.objects.filter(volunteer=self.user).count(), 3)
 
+    def test_failed_send_is_reported_and_costs_nothing(self):
+        self.request_code()
+        first = code_from_mail()
+        with mock.patch("password_reset.services.send_mail", side_effect=OSError("smtp down")):
+            for _ in range(4):
+                self.assertEqual(self.request_code().status_code, 502)
+        # неотправленные письма не тратят лимит, а код из дошедшего письма ещё действует
+        self.assertEqual(PasswordResetCode.objects.filter(volunteer=self.user).count(), 1)
+        self.assertEqual(self.confirm(first).status_code, 200)
+
+    def test_answer_mentions_limit_and_missing_email(self):
+        detail = self.request_code("nobody@example.com").data["detail"]
+        self.assertIn("не больше 3", detail)
+        self.assertIn("куратору", detail)
+
 
 class PasswordResetDisabledTests(TestCase):
     @override_settings(EMAIL_HOST="")
     def test_disabled_without_smtp(self):
+        resp = APIClient().post("/api/password-reset/request/", {"identifier": "x"}, format="json")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("не настроен", resp.data["error"])
+
+    @override_settings(EMAIL_HOST="smtp.gmail.com", EMAIL_HOST_USER="", EMAIL_HOST_PASSWORD="")
+    def test_disabled_without_mailbox_password(self):
         resp = APIClient().post("/api/password-reset/request/", {"identifier": "x"}, format="json")
         self.assertEqual(resp.status_code, 400)
         self.assertIn("не настроен", resp.data["error"])

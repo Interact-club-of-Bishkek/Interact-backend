@@ -5,11 +5,33 @@ from directions.models import VolunteerDirection
 from commands.models import Command
 from commands.serializers import QuestionSerializer
 
+# Опечатки в домене, из-за которых письма с кодом не доходят
+EMAIL_DOMAIN_TYPOS = {
+    "gmial.com": "gmail.com", "gamil.com": "gmail.com", "gmai.com": "gmail.com", "gmal.com": "gmail.com",
+    "gnail.com": "gmail.com", "gmaill.com": "gmail.com", "gmail.cm": "gmail.com", "gmail.comm": "gmail.com",
+    "yandx.ru": "yandex.ru", "iclud.com": "icloud.com", "icloud.cm": "icloud.com",
+}
+# Таких доменных зон не существует
+EMAIL_ZONE_TYPOS = {"con": "com", "ry": "ru"}
+
+
+def suggest_email_domain(value):
+    """Исправленный домен, если в домене явная опечатка, иначе None."""
+    domain = value.rpartition("@")[2]
+    base, _, zone = domain.rpartition(".")
+    fixed = f"{base}.{EMAIL_ZONE_TYPOS.get(zone, zone)}"
+    fixed = EMAIL_DOMAIN_TYPOS.get(fixed, fixed)
+    return fixed if fixed != domain else None
+
+
 def clean_unique_email(value, instance=None):
     """Почта нужна для сброса пароля: приводим к нижнему регистру и не даём занять чужую."""
     value = (value or "").strip().lower()
     if not value:
         raise serializers.ValidationError("Укажите email: он нужен для восстановления пароля.")
+    suggestion = suggest_email_domain(value)
+    if suggestion:
+        raise serializers.ValidationError(f"Похоже на опечатку в email. Может быть, @{suggestion}?")
     taken = Volunteer.objects.filter(email__iexact=value)
     if instance is not None:
         taken = taken.exclude(pk=instance.pk)

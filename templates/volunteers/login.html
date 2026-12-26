@@ -400,8 +400,9 @@
 
         async function resendResetCode() {
             try {
-                await sendResetRequest();
-                showToast('Новый код отправлен', 'success');
+                const data = await sendResetRequest();
+                document.getElementById('resetSentText').textContent = data.detail;
+                showToast('Запрос принят, проверьте почту', 'success');
             } catch (err) {
                 showToast(err.message);
             }

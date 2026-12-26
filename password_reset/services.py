@@ -19,7 +19,8 @@ MAX_CODES_PER_HOUR = 3     # писем на один аккаунт в час
 
 
 def email_configured():
-    return bool(getattr(settings, "EMAIL_HOST", ""))
+    """Почтовый сервер задан вместе с логином и паролем: без них письма не уходят."""
+    return bool(settings.EMAIL_HOST and settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD)
 
 
 def find_accounts(identifier):
@@ -37,9 +38,6 @@ def send_code(volunteer):
     if PasswordResetCode.objects.filter(volunteer=volunteer, created_at__gte=hour_ago).count() >= MAX_CODES_PER_HOUR:
         return False
 
-    # старые коды больше не действуют
-    PasswordResetCode.objects.filter(volunteer=volunteer, used_at__isnull=True).update(used_at=timezone.now())
-
     code = f"{secrets.randbelow(1_000_000):06d}"
     reset = PasswordResetCode(volunteer=volunteer, email=volunteer.email,
                               expires_at=timezone.now() + CODE_LIFETIME)
@@ -55,7 +53,16 @@ def send_code(volunteer):
         f"пароль останется прежним.\n\n"
         f"Interact Club of Bishkek"
     )
-    send_mail(f"Код для сброса пароля: {code}", body, None, [volunteer.email], fail_silently=False)
+    try:
+        send_mail(f"Код для сброса пароля: {code}", body, None, [volunteer.email], fail_silently=False)
+    except Exception:
+        # письмо не ушло: не тратим лимит и не отменяем код из прошлого письма
+        reset.delete()
+        raise
+
+    # старые коды больше не действуют
+    PasswordResetCode.objects.filter(volunteer=volunteer, used_at__isnull=True).exclude(pk=reset.pk).update(
+        used_at=timezone.now())
     logger.info("Password reset code sent to volunteer %s", volunteer.pk)
     return True
 

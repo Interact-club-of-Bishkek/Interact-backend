@@ -19,7 +19,8 @@ from . import services
 logger = logging.getLogger(__name__)
 
 GENERIC_SENT = ("Если такой аккаунт есть и у него указана почта, мы отправили на неё код. "
-                "Проверьте папку «Спам», если письма нет.")
+                f"Письма нет: проверьте «Спам» и адрес в профиле. За час приходит не больше "
+                f"{services.MAX_CODES_PER_HOUR} писем. Если почта не указана или с ошибкой, обратитесь к куратору.")
 
 
 class ResetRequestThrottle(AnonRateThrottle):

@@ -347,7 +347,7 @@ LOGGING = {
 }
 
 
-# Почта: письма с кодом сброса пароля. Пока EMAIL_HOST пуст, сброс по почте выключен.
+# Почта: письма с кодом сброса пароля. Пока не заданы EMAIL_HOST, логин и пароль, сброс по почте выключен.
 EMAIL_HOST = os.getenv('EMAIL_HOST', '')
 EMAIL_PORT = int(os.getenv('EMAIL_PORT', '465'))
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
