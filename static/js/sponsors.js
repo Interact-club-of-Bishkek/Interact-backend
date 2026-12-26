@@ -2,8 +2,8 @@
  *
  * <div data-sponsor-base></div>              — волонтёр, мини-куратор, базист: свои мини-команды
  * <div data-sponsor-base="manage"></div>     — куратор и президент: ещё проекты, отчёт и создание мини-команд
- * <div data-sponsor-today></div>             — напоминание «отметьтесь сегодня» на другой вкладке;
- *                                              нажатие вызывает openSponsorBase(), её определяет страница
+ * <div data-sponsor-tasks></div>             — свои спонсоры карточками на странице заданий. Пока они есть,
+ *                                              соседний #tasksEmptyState («Нет заданий») спрятан
  *
  * Что можно делать, решает сервер (rights в ответе). Нужен auth.js.
  * Весь текст из базы вставляется через textContent.
@@ -14,11 +14,12 @@
     const API = '/api/miniteams/';
     const STATUSES = [['agreed', 'Согласие'], ['review', 'На рассмотрении'], ['rejected', 'Отказ'],
         ['pending', 'Ожидает внимания']];
+    const FINAL = ['agreed', 'rejected'];
     const STATUS_NAMES = Object.fromEntries(STATUSES);
     const ROLES = [['member', 'Обзвонщик'], ['basist', 'Базист'], ['mini_curator', 'Мини-куратор']];
 
     const box = document.querySelector('[data-sponsor-base]');
-    const todayBox = document.querySelector('[data-sponsor-today]');
+    const taskBox = document.querySelector('[data-sponsor-tasks]');
     if (!box) return;
     const canManage = box.dataset.sponsorBase === 'manage';
 
@@ -28,6 +29,7 @@
     const open = new Set();      // раскрытые мини-команды
     const crew = new Set();      // раскрытые составы
     let editing = null;          // { id, mode: 'check' | 'edit' | 'history' }
+    let openTask = null;         // спонсор, раскрытый на странице заданий
 
     // ---------- мелочи ----------
 
@@ -145,7 +147,7 @@
             node.dataset.label = label;
             return node;
         };
-        const final = ['agreed', 'rejected'].includes(sponsor.status);
+        const final = FINAL.includes(sponsor.status);
         const marked = sponsor.last_checkin === today();
         const state = sponsor.needs_checkin ? el('b', 'sb-warn', 'Нет отметки сегодня')
             : sponsor.last_checkin ? (marked ? 'Сегодня' : day(sponsor.last_checkin)) : '—';
@@ -190,6 +192,7 @@
             const result = await request(`sponsors/${sponsor.id}/check/`, 'POST',
                 { status: chosen, comment: comment.value.trim() });
             editing = null;
+            openTask = null;
             replaceTeam(result);
         }));
         return el('div', 'sb-form', el('p', 'sb-label', `${sponsor.name}: что сегодня?`), choices,
@@ -667,18 +670,39 @@
         const top = errorLine();
         top.classList.add('sb-top-error');
         box.replaceChildren(toolbar(), top, el('div', 'sb-list', views[view]()));
-        renderToday();
+        renderTasks();
     }
 
-    function renderToday() {
-        if (!todayBox) return;
-        const waiting = data.teams.flatMap((team) => team.sponsors)
-            .filter((sponsor) => sponsor.mine && sponsor.needs_checkin).length;
-        todayBox.replaceChildren();
-        if (!waiting) return;
-        todayBox.append(el('div', 'sb-card sb-head', el('div', '', el('h3', 'sb-title', 'Отметьтесь по спонсорам'),
-            el('p', 'sb-muted', `Сегодня ждут отметки: ${waiting}`)),
-        button('Отметиться', 'main', () => window.openSponsorBase?.())));
+    /** Свои спонсоры без согласия и отказа: на странице заданий они выглядят как задания. */
+    function renderTasks() {
+        if (!taskBox) return;
+        const mine = data.teams.flatMap((team) => team.sponsors.map((sponsor) => ({ team, sponsor })))
+            .filter(({ sponsor }) => sponsor.mine && !FINAL.includes(sponsor.status))
+            .sort((a, b) => b.sponsor.needs_checkin - a.sponsor.needs_checkin);
+        taskBox.replaceChildren();
+        if (!mine.length) return;
+        taskBox.append(el('h3', 'sb-title', 'Мои спонсоры'), el('div', 'sb-tasks', mine.map(taskCard)));
+    }
+
+    function taskCard({ team, sponsor }) {
+        const isOpen = openTask === sponsor.id;
+        const toggle = button(isOpen ? 'Свернуть' : 'Отметиться', sponsor.needs_checkin && !isOpen ? 'main' : 'plain', () => {
+            openTask = isOpen ? null : sponsor.id;
+            renderTasks();
+        });
+        toggle.setAttribute('aria-expanded', String(isOpen));
+        const marked = sponsor.last_checkin === today();
+        const state = marked ? el('p', 'sb-muted', 'Сегодня отмечено')
+            : sponsor.needs_checkin ? el('p', 'sb-warn', `Отметьтесь сегодня до ${team.deadline}`) : null;
+        const card = el('article', 'sb-card',
+            el('p', 'sb-kicker', `Мини-команда «${team.title}»`),
+            el('h4', 'sb-title', sponsor.name),
+            el('p', '', ...contact(sponsor.contact)),
+            el('p', 'sb-counts', pill(sponsor.status)),
+            sponsor.comment ? el('p', 'sb-muted', sponsor.comment) : '', state || '',
+            el('div', 'sb-row', toggle));
+        if (isOpen) card.append(checkPanel(team, sponsor));
+        return card;
     }
 
     async function load() {
@@ -730,6 +754,9 @@
         .sb-field span { display: block; margin-bottom: 4px; font-size: 13px; opacity: .85; }
         .sb-input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid rgba(128,140,160,.5); border-radius: 12px; background: rgba(128,140,160,.12); color: inherit; font: inherit; font-size: 16px; }
         .sb-input option { color: #111; background: #fff; }
+        .sb-tasks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: start; gap: 16px; margin-top: 16px; }
+        .sb-tasks .sb-card { margin: 0; } .sb-tasks p { margin: 6px 0 0; } .sb-tasks .sb-row { margin-top: 14px; } .sb-tasks a { color: inherit; text-decoration: underline; }
+        [data-sponsor-tasks]:not(:empty) ~ #tasksEmptyState { display: none; }
         .sb-scroll { container-type: inline-size; margin-top: 16px; }
         .sb-table { width: 100%; border-collapse: collapse; font-size: 14px; overflow-wrap: break-word; }
         .sb-input::-webkit-calendar-picker-indicator { filter: invert(.55); }
@@ -760,5 +787,5 @@
     `));
 
     window.loadSponsorBase = load;
-    if (!canManage && localStorage.getItem('access')) load(); // напоминание нужно сразу, до открытия вкладки
+    if (!canManage && localStorage.getItem('access')) load(); // карточки заданий нужны сразу, до открытия вкладки
 })();

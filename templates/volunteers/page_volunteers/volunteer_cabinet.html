@@ -414,7 +414,6 @@
             <div id="tab-tasks" class="w-full max-w-6xl space-y-8 block animate-fade-in">
                 <button type="button" data-year-open hidden class="yr-banner"><span data-year-label></span><i class="fas fa-play" aria-hidden="true"></i></button>
                 <div data-meetings-answer></div>
-                <div data-sponsor-today></div>
                 <div class="mv-cards"><div data-challenge></div><div data-streak></div></div>
                 <div class="flex justify-between items-end mb-6 pl-2">
                     <div>
@@ -422,6 +421,8 @@
                         <h2 class="text-3xl font-black text-main tracking-tight" id="t-tasksTitle">Задания</h2>
                     </div>
                 </div>
+
+                <div data-sponsor-tasks></div>
 
                 <div class="mb-8">
                     <h3 class="text-xl font-black text-main border-b border-soft pb-3 mb-6 flex items-center gap-3" id="t-tasksActive">
@@ -601,7 +602,6 @@
     <script>
         // Уведомления мини-команд ведут на /cabinet/?tab=miniboard
         let activeTab = new URLSearchParams(location.search).get('tab') === 'miniboard' ? 'miniboard' : 'tasks';
-        window.openSponsorBase = () => switchTab('miniboard');
 
         function initTheme() {
             const savedTheme = localStorage.getItem('theme') || 'dark';
