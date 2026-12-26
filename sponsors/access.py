@@ -19,6 +19,10 @@ class Access:
     fill    заполняет спонсоров и назначает волонтёров — базист (своей мини-команды или с ролью «Базист»);
     lead    собирает состав и ставит дедлайн — мини-куратор;
     manage  создаёт и удаляет мини-команду, ведёт её проект — куратор направления, лидер команды, администрация.
+
+    Excel (exports) отдельно от уровней: администрация скачивает всё, куратор и базист — своё направление,
+    мини-куратор — свои мини-команды. Базист с ролью на весь клуб заполняет все базы, но скачивает только
+    направления из своего профиля.
     """
 
     def __init__(self, user):
@@ -74,6 +78,47 @@ class Access:
             return found
         return found.filter(Q(pk__in=list(self._roles)) | Q(direction__in=self._direction_ids)
                             | Q(command__in=self._command_ids))
+
+    @cached_property
+    def _basist_parents(self):
+        """(направления, команды без направления), где человек базист."""
+        own = MiniTeam.objects.filter(pk__in=[pk for pk, roles in self._roles.items() if "basist" in roles])
+        directions, commands = set(), set()
+        for direction, command, command_direction in own.values_list("direction", "command", "command__direction"):
+            if direction or command_direction:
+                directions.add(direction or command_direction)
+            elif command:
+                commands.add(command)
+        if self.is_basist:
+            directions.update(self.user.direction.values_list("pk", flat=True))
+        return directions, commands
+
+    def exports(self):
+        """Мини-команды, базу которых человек может скачать."""
+        if self.is_management:
+            return MiniTeam.objects.all()
+        directions, commands = self._basist_parents
+        directions = directions | self._direction_ids
+        return MiniTeam.objects.filter(
+            Q(direction__in=directions) | Q(command__direction__in=directions)
+            | Q(command__in=commands | self._command_ids)
+            | Q(pk__in=[pk for pk, roles in self._roles.items() if "mini_curator" in roles]))
+
+    @cached_property
+    def _export_ids(self):
+        return set(self.exports().values_list("pk", flat=True))
+
+    def export(self, team):
+        return self.is_management or team.pk in self._export_ids
+
+    @property
+    def export_scope(self):
+        """Что скачивает общая кнопка: всё, направление или только отдельные мини-команды."""
+        if self.is_management:
+            return "all"
+        if self._direction_ids or self._basist_parents[0]:
+            return "direction"
+        return "team" if self._export_ids else None
 
 
 def candidates(team):

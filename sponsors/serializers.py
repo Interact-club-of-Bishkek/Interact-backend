@@ -63,7 +63,8 @@ def team_data(team, access, today):
         "deadline": f"{plan.deadline:%H:%M}" if plan and plan.deadline else None,
         "daily_task": task_data(plan.daily_task) if plan else None,
         "agreed_task": task_data(plan.agreed_task) if plan else None,
-        "rights": {"manage": access.manage(team), "lead": access.lead(team), "fill": fill},
+        "rights": {"manage": access.manage(team), "lead": access.lead(team), "fill": fill,
+                   "export": access.export(team)},
         "members": [{"id": m.volunteer_id, "name": person_name(m.volunteer), "roles": roles_of(m),
                      "role_display": roles_display(m)}
                     for m in sorted(team.memberships.all(),
