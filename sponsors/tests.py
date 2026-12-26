@@ -15,7 +15,7 @@ from notifications.models import Notification
 from projects.models import Project
 from sponsors.models import MiniTeamPlan, SponsorCheckin
 from sponsors.reminders import send_due_reminders
-from users.models import MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
+from users.models import ActivitySubmission, ActivityTask, AppSettings, MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
 
 API = "/api/miniteams/"
 
@@ -293,6 +293,93 @@ class DailyMarksTests(SponsorBaseTestCase):
         self.assertEqual(self.anna_report(), (False, 0))
         self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline": "18:00"})
         self.assertEqual(self.anna_report(), (True, 0))
+
+
+class PointsClaimTests(SponsorBaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.monday = self.today + timedelta(days=7 - self.today.weekday())
+        self.team = self.new_team()
+        self.cafe = self.new_sponsor(self.team, self.anna)
+        self.bank = self.new_sponsor(self.team, self.anna, "Банк")
+
+    def mark(self, sponsor, status, day=0, user=None, comment=""):
+        with self.at(self.monday + timedelta(days=day)):
+            return self.api(user or self.anna, "post", f"sponsors/{sponsor.pk}/check/",
+                            {"status": status, "comment": comment}).data
+
+    def review(self, user, claim, body):
+        client = APIClient()
+        client.force_authenticate(user)
+        return client.patch(f"/api/curator/submissions/{claim.pk}/", body, format="json").status_code
+
+    def test_marks_of_a_week_make_one_claim(self):
+        self.mark(self.cafe, "review", 0, comment="Перезвонить")
+        self.mark(self.bank, "rejected", 0)
+        data = self.mark(self.cafe, "agreed", 1, comment="Дадут\nчай")
+        claim = ActivitySubmission.objects.get()
+        self.assertEqual((claim.volunteer, claim.direction, claim.status, claim.quantity, claim.points_awarded),
+                         (self.anna, self.sport, "pending", 3, None))
+        first, second = f"{self.monday:%d.%m}", f"{self.monday + timedelta(days=1):%d.%m}"
+        self.assertEqual(claim.description.splitlines(), [
+            f"• Кофейня (Обзвон): Согласие. Дадут чай. Отметки: {first}, {second}",
+            f"• Банк (Обзвон): Отказ. Отметки: {first}"])
+        self.assertIn(True, [s["claimed"] for s in data["sponsors"]])
+
+    def test_second_mark_of_the_day_is_not_paid_twice(self):
+        self.mark(self.cafe, "review")
+        self.mark(self.cafe, "agreed")
+        self.assertEqual(ActivitySubmission.objects.get().quantity, 1)
+        self.assertIn("Согласие", ActivitySubmission.objects.get().description)
+        self.mark(self.cafe, "pending")  # «Ожидает внимания»: звонка не было
+        self.assertFalse(ActivitySubmission.objects.exists())
+
+    def test_new_claim_after_review_and_next_week(self):
+        self.mark(self.cafe, "review", 0)
+        claim = ActivitySubmission.objects.get()
+        self.assertEqual(self.review(self.curator, claim, {"status": "approved"}), 200)
+        self.anna.refresh_from_db()
+        self.assertEqual(self.anna.point, 1)
+        self.mark(self.cafe, "agreed", 0)  # тот же день уже оплачен
+        self.assertEqual(ActivitySubmission.objects.count(), 1)
+        self.mark(self.bank, "review", 1)
+        self.mark(self.bank, "review", 7)
+        self.assertEqual(ActivitySubmission.objects.filter(status="pending", quantity=1).count(), 2)
+
+    def test_only_responsible_volunteer_gets_points(self):
+        self.mark(self.cafe, "review", user=self.basist)
+        self.assertFalse(ActivitySubmission.objects.exists())
+
+    def test_no_claim_while_submission_is_closed(self):
+        AppSettings.objects.filter(pk=AppSettings.get_settings().pk).update(is_points_submission_open=False)
+        self.mark(self.cafe, "review")
+        self.assertFalse(ActivitySubmission.objects.exists())
+        self.assertEqual(SponsorCheckin.objects.count(), 1)
+
+    def test_curator_does_not_approve_a_grown_claim_by_old_number(self):
+        self.mark(self.cafe, "review")
+        self.mark(self.bank, "review")
+        claim = ActivitySubmission.objects.get()
+        self.assertEqual(self.review(self.curator, claim, {"status": "approved", "points_awarded": 1,
+                                                           "seen_quantity": 1}), 409)
+        self.assertEqual(self.review(self.curator, claim, {"status": "approved", "points_awarded": 2,
+                                                           "seen_quantity": 2}), 200)
+
+    def test_command_claim_goes_to_its_leader(self):
+        captain = self.person("captain")
+        command = Command.objects.create(title="PR", leader=captain, direction=self.media)
+        MiniTeam.objects.filter(pk=self.team.pk).update(command=command, direction=None)
+        self.mark(self.cafe, "review")
+        claim = ActivitySubmission.objects.get()
+        self.assertEqual((claim.command, claim.direction), (command, self.media))
+        self.assertEqual(self.review(captain, claim, {"status": "approved"}), 200)
+
+    def test_task_is_not_offered_for_manual_reports(self):
+        self.mark(self.cafe, "review")
+        client = APIClient()
+        client.force_authenticate(self.anna)
+        self.assertEqual(ActivityTask.objects.count(), 1)
+        self.assertEqual(client.get("/api/discovery/").data["available_tasks"], [])
 
 
 class ReminderTests(SponsorBaseTestCase):

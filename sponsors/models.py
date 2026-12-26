@@ -85,6 +85,8 @@ class SponsorCheckin(models.Model):
     date = models.DateField("День", default=timezone.localdate)
     status = models.CharField("Вердикт", max_length=20, choices=SponsorTask.STATUS_CHOICES)
     comment = models.TextField("Комментарий", blank=True)
+    submission = models.ForeignKey("users.ActivitySubmission", on_delete=models.SET_NULL, null=True, editable=False,
+                                   related_name="sponsor_checkins", verbose_name="Заявка на баллы")
 
     class Meta:
         verbose_name = "Отметка по спонсору"

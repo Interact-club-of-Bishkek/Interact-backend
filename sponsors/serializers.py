@@ -83,6 +83,7 @@ def sponsor_data(sponsor, plan, today, can_check, mine):
         "volunteer": sponsor.assigned_volunteer_id and {"id": sponsor.assigned_volunteer_id,
                                                         "name": person_name(sponsor.assigned_volunteer)},
         "last_checkin": last and last.date,
+        "claimed": bool(last and last.date == today and last.submission_id),
         "needs_checkin": needs_checkin(sponsor, plan, today),
         "can_check": can_check,
         "mine": mine,

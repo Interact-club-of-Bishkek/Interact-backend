@@ -16,6 +16,7 @@ from projects.models import Project
 from users.models import MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
 
 from .access import Access, candidates
+from .claims import claim_points
 from .excel import workbook
 from .models import EARLIEST_TIME, MiniTeamPlan, SponsorCheckin
 from .reminders import BASE_URL
@@ -257,7 +258,7 @@ class SponsorViewSet(BaseViewSet):
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def check(self, request, pk=None):
-        """Отметка за сегодня. Волонтёр отмечает только закреплённых за ним спонсоров."""
+        """Отметка за сегодня. Волонтёр отмечает только закреплённых за ним спонсоров и получает за это заявку на баллы."""
         sponsor = get_object_or_404(self.get_queryset().select_for_update(of=("self",)), pk=pk)
         fill = self.access.fill(sponsor.miniteam)
         self.allow(fill or sponsor.assigned_volunteer_id == request.user.pk, "Этот спонсор закреплён не за вами.")
@@ -268,9 +269,10 @@ class SponsorViewSet(BaseViewSet):
         if "comment" in data:
             sponsor.comment = data["comment"]
         sponsor.save()
-        SponsorCheckin.objects.update_or_create(
+        checkin, _ = SponsorCheckin.objects.update_or_create(
             sponsor=sponsor, date=timezone.localdate(),
             defaults={"volunteer": request.user, "status": sponsor.status, "comment": sponsor.comment or ""})
+        claim_points(checkin, request.user)
         return self._respond(sponsor)
 
     @action(detail=True, methods=["get"])

@@ -194,6 +194,7 @@
             editing = null;
             openTask = null;
             replaceTeam(result);
+            document.dispatchEvent(new CustomEvent('sponsor-checked'));
         }));
         return el('div', 'sb-form', el('p', 'sb-label', `${sponsor.name}: что сегодня?`), choices,
             field('Комментарий', comment), error, el('div', 'sb-row', save));
@@ -692,7 +693,7 @@
         });
         toggle.setAttribute('aria-expanded', String(isOpen));
         const marked = sponsor.last_checkin === today();
-        const state = marked ? el('p', 'sb-muted', 'Сегодня отмечено')
+        const state = marked ? el('p', 'sb-muted', sponsor.claimed ? 'Сегодня отмечено, заявка на баллы у куратора' : 'Сегодня отмечено')
             : sponsor.needs_checkin ? el('p', 'sb-warn', `Отметьтесь сегодня до ${team.deadline}`) : null;
         const card = el('article', 'sb-card',
             el('p', 'sb-kicker', `Мини-команда «${team.title}»`),
