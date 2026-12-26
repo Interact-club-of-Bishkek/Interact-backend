@@ -376,7 +376,7 @@
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-                const msg = res.status === 429 ? 'Слишком много попыток. Попробуйте через час.' : (data.error || 'Не получилось отправить код');
+                const msg = data.error || (res.status === 429 ? 'Слишком много попыток. Попробуйте через час.' : 'Не получилось отправить код');
                 throw new Error(msg);
             }
             return data;
@@ -402,7 +402,7 @@
             try {
                 const data = await sendResetRequest();
                 document.getElementById('resetSentText').textContent = data.detail;
-                showToast('Запрос принят, проверьте почту', 'success');
+                showToast('Новый код отправлен', 'success');
             } catch (err) {
                 showToast(err.message);
             }
@@ -472,7 +472,7 @@
             setTimeout(() => {
                 toast.classList.remove('show');
                 setTimeout(() => toast.remove(), 300);
-            }, 3000);
+            }, type === 'error' ? 6000 : 3000);
         }
 
         function setLoading(btnId, isLoading) {

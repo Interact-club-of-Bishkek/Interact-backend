@@ -23,13 +23,24 @@ def email_configured():
     return bool(settings.EMAIL_HOST and settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD)
 
 
-def find_accounts(identifier):
-    """Активные аккаунты с почтой по логину или email."""
-    identifier = (identifier or "").strip()
+def match_accounts(identifier):
+    """Активные аккаунты по логину или email, в том числе без почты."""
+    identifier = str(identifier or "").strip()
     if not identifier:
         return []
-    qs = Volunteer.objects.filter(is_active=True).exclude(email__isnull=True).exclude(email="")
-    return list(qs.filter(Q(login__iexact=identifier) | Q(email__iexact=identifier)))
+    return list(Volunteer.objects.filter(is_active=True).filter(
+        Q(login__iexact=identifier) | Q(email__iexact=identifier)))
+
+
+def find_accounts(identifier):
+    """То же, но только с почтой: им можно отправить код."""
+    return [v for v in match_accounts(identifier) if v.email]
+
+
+def mask_email(email):
+    """aidana@example.com -> a***@example.com: человек узнаёт свой ящик, чужой адрес не раскрываем."""
+    name, _, domain = email.rpartition("@")
+    return f"{name[:1]}***@{domain}"
 
 
 def send_code(volunteer):

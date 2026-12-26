@@ -46,9 +46,24 @@ class PasswordResetTests(TestCase):
         self.request_code("AIDANA")
         self.assertEqual(self.confirm(code_from_mail(), identifier="aidana").status_code, 200)
 
-    def test_unknown_account_same_answer_no_mail(self):
-        resp = self.request_code("nobody@example.com")
-        self.assertEqual(resp.status_code, 200)
+    def test_answer_shows_masked_address(self):
+        detail = self.request_code("aidana").data["detail"]
+        self.assertIn("a***@example.com", detail)
+        self.assertNotIn("aidana@", detail)
+
+    def test_unknown_account_is_reported(self):
+        for identifier in ("nobody@example.com", "nobody", "", None):
+            resp = self.request_code(identifier)
+            self.assertEqual(resp.status_code, 400)
+            self.assertIn("не найден", resp.data["error"])
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_account_without_email_is_reported(self):
+        for empty in ("", None):
+            Volunteer.objects.filter(pk=self.user.pk).update(email=empty)
+            resp = self.request_code("aidana")
+            self.assertEqual(resp.status_code, 400)
+            self.assertIn("не указана почта", resp.data["error"])
         self.assertEqual(len(mail.outbox), 0)
 
     def test_wrong_code_attempts_limited(self):
@@ -75,7 +90,9 @@ class PasswordResetTests(TestCase):
         self.request_code()
         second = code_from_mail()
         self.request_code()
-        self.request_code()  # 4-й за час — письма не будет
+        resp = self.request_code()  # 4-й за час — письма не будет, и сайт об этом говорит
+        self.assertEqual(resp.status_code, 429)
+        self.assertIn("через час", resp.data["error"])
         self.assertEqual(len(mail.outbox), 3)
         if first != second:
             self.assertEqual(self.confirm(first).status_code, 400)
@@ -90,11 +107,6 @@ class PasswordResetTests(TestCase):
         # неотправленные письма не тратят лимит, а код из дошедшего письма ещё действует
         self.assertEqual(PasswordResetCode.objects.filter(volunteer=self.user).count(), 1)
         self.assertEqual(self.confirm(first).status_code, 200)
-
-    def test_answer_mentions_limit_and_missing_email(self):
-        detail = self.request_code("nobody@example.com").data["detail"]
-        self.assertIn("не больше 3", detail)
-        self.assertIn("куратору", detail)
 
 
 class PasswordResetDisabledTests(TestCase):
