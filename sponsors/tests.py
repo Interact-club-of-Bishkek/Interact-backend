@@ -579,16 +579,53 @@ class ExcelTests(SponsorBaseTestCase):
         self.assertEqual(book.sheetnames, ["Отчёт", "Медиа", "Спорт"])
         sheet = book["Спорт"]
         rows = [[cell.value for cell in row] for row in sheet.iter_rows()]
-        self.assertIn("Мини-команда: Обзвон, проект «Турнир по футболу», дедлайн", rows[0][0])
-        self.assertEqual(rows[1][:4], ["Спонсор", "Номер / инста / ссылка", "Вердикт", "Комментарий"])
-        self.assertEqual(rows[2][:5], ["=1+1", "+996 555 000 000", "Согласие", "Дадут воду", "Anna"])
-        self.assertEqual(sheet.cell(3, 1).data_type, "s")  # не формула
-        self.assertEqual(sheet.cell(3, 3).fill.fgColor.rgb, "00C6EFCE")
-        self.assertEqual((rows[3][0], rows[4][0]), (None, None))
-        self.assertIn("Соцсети", rows[5][0])
+        self.assertEqual((rows[0][0], rows[3][0]), ("Спорт", "Мини-команда: Обзвон"))
+        self.assertIn("Проект: Турнир по футболу    Мини-куратор: Leader    Дедлайн: каждый день в 18:00", rows[4][0])
+        self.assertEqual(rows[6][:4], ["Спонсор", "Номер / инста / ссылка", "Вердикт", "Комментарий"])
+        self.assertEqual(rows[7][:5], ["=1+1", "+996 555 000 000", "Согласие", "Дадут воду", "Anna"])
+        self.assertEqual(rows[7][5].date(), self.today)
+        self.assertEqual(sheet.cell(8, 1).data_type, "s")  # не формула
+        self.assertEqual(sheet.cell(8, 2).hyperlink.target, "tel:+996555000000")
+        self.assertEqual(sheet.cell(8, 3).fill.fgColor.rgb, "00C6EFCE")
+        self.assertEqual((rows[8][0], rows[9][0]), (None, None))
+        self.assertIn("Соцсети", rows[10][0])
+        report = [[cell.value for cell in row] for row in book["Отчёт"].iter_rows()]
+        self.assertEqual(report[-1], ["Итого", None, None, None, 1, 1, 0, 0, 0, 0, 1])
 
         self.assertEqual(self.book(self.curator).sheetnames, ["Отчёт", "Спорт"])
         self.api(self.anna, "get", "teams/excel/", status=403)
+
+    def test_who_downloads_what(self):
+        own = self.new_team()
+        near = MiniTeam.objects.create(title="Соседняя", direction=self.sport)
+        squad = Command.objects.create(title="Забег", direction=self.sport)
+        inner = MiniTeam.objects.create(title="Команда направления", command=squad)
+        far = MiniTeam.objects.create(title="Чужая", direction=self.media)
+        club_basist = self.person("clubbasist", self.media, role="basist")
+        everything = {own, near, inner, far}
+        sport = everything - {far}
+        for user, scope, expected in ((self.president, "all", everything), (self.curator, "direction", sport),
+                                      (self.basist, "direction", sport), (club_basist, "direction", {far}),
+                                      (self.leader, "team", {own}), (self.anna, None, set())):
+            with self.subTest(user=user.login):
+                data = self.api(user, "get", "teams/").data
+                self.assertEqual(data["export"], scope)
+                shown = {t["id"] for t in data["teams"]}
+                self.assertEqual({t["id"] for t in data["teams"] if t["rights"]["export"]},
+                                 {t.pk for t in expected} & shown)
+                if scope:
+                    titles = {row[1].value for row in self.book(user)["Отчёт"].iter_rows(min_row=5)} - {None}
+                    self.assertEqual(titles, {t.title for t in expected})
+                for team in everything:
+                    self.api(user, "get", f"teams/excel/?team={team.pk}", status=200 if team in expected else 403)
+        self.api(self.president, "get", "teams/excel/?team=x", status=403)
+
+    def test_one_team_file_has_only_this_team(self):
+        team = self.new_team()
+        self.new_team(title="Соцсети")
+        content = self.api(self.curator, "get", f"teams/excel/?team={team.pk}").content
+        self.assertEqual([row[1].value for row in load_workbook(BytesIO(content))["Отчёт"].iter_rows(min_row=5)],
+                         ["Обзвон", None])
 
     def test_sheet_names_are_valid_and_unique(self):
         long = "Очень длинное направление клуба: спорт/здоровье "

@@ -80,6 +80,7 @@ class TeamViewSet(BaseViewSet):
             "parents": parents,
             "can_create": self.access.can_create,
             "points_open": is_open(),
+            "export": self.access.export_scope,
             "teams": [team_data(t, self.access, today) for t in teams_with_data(self.get_queryset())],
         })
 
@@ -242,9 +243,13 @@ class TeamViewSet(BaseViewSet):
 
     @action(detail=False, methods=["get"])
     def excel(self, request):
-        """Вся база, которую человек ведёт: президент получает весь клуб, куратор — своё."""
-        teams = [t for t in teams_with_data(self.get_queryset()) if self.access.fill(t)]
-        self.allow(teams or self.access.can_create, "Базу скачивают кураторы, мини-кураторы и базисты.")
+        """База, которую человек может скачать, или одна мини-команда из неё (?team=)."""
+        found = self.access.exports()
+        if team := request.query_params.get("team"):
+            found = found.filter(pk=team) if team.isdigit() else found.none()
+            self.allow(found.exists(), "Эту таблицу скачивают президент, куратор, базист и мини-куратор.")
+        self.allow(self.access.export_scope, "Базу скачивают президент, кураторы, мини-кураторы и базисты.")
+        teams = list(teams_with_data(found))
         response = HttpResponse(workbook(teams), content_type=XLSX)
         response["Content-Disposition"] = f'attachment; filename="sponsors-{timezone.localdate():%Y-%m-%d}.xlsx"'
         return response
