@@ -14,13 +14,11 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from users.serializers import suggest_email_domain
+
 from . import services
 
 logger = logging.getLogger(__name__)
-
-GENERIC_SENT = ("Если такой аккаунт есть и у него указана почта, мы отправили на неё код. "
-                "Проверьте папку «Спам», если письма нет.")
-
 
 class ResetRequestThrottle(AnonRateThrottle):
     scope = "password_reset"
@@ -36,16 +34,35 @@ class PasswordResetRequestView(APIView):
             # 400, а не 503: это не сбой сервера, и мониторинг не должен присылать ошибку
             return Response({"error": "Сброс пароля по почте пока не настроен. Обратитесь к куратору."},
                             status=status.HTTP_400_BAD_REQUEST)
+        # Отвечаем прямо, что не так: регистрация и так сообщает, занят ли логин или email,
+        # а общий ответ оставлял людей ждать письмо, которого не будет.
         identifier = request.data.get("identifier", "")
-        for volunteer in services.find_accounts(identifier):
+        matched = services.match_accounts(identifier)
+        if not matched:
+            domain = suggest_email_domain(str(identifier or "").strip().lower())
+            hint = f"Может быть, @{domain}?" if domain else "Введите логин или ту же почту, что в профиле."
+            return Response({"error": f"Аккаунт с таким логином или почтой не найден. {hint}"},
+                            status=status.HTTP_400_BAD_REQUEST)
+        accounts = [v for v in matched if v.email]
+        if not accounts:
+            return Response({"error": "В этом аккаунте не указана почта, код отправить некуда. "
+                                      "Обратитесь к куратору."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        sent_to = None
+        for volunteer in accounts:
             try:
-                services.send_code(volunteer)
+                if services.send_code(volunteer):
+                    sent_to = volunteer.email
             except Exception:
                 logger.exception("Не удалось отправить код сброса пароля волонтёру %s", volunteer.pk)
                 return Response({"error": "Не получилось отправить письмо. Попробуйте позже."},
                                 status=status.HTTP_502_BAD_GATEWAY)
-        # Один и тот же ответ, есть аккаунт или нет: так нельзя проверить, чья почта зарегистрирована
-        return Response({"detail": GENERIC_SENT})
+        if sent_to is None:
+            return Response({"error": f"Уже отправили {services.MAX_CODES_PER_HOUR} письма за час. "
+                                      "Проверьте «Спам» или попробуйте через час."},
+                            status=status.HTTP_429_TOO_MANY_REQUESTS)
+        return Response({"detail": f"Код отправлен на {services.mask_email(sent_to)}. "
+                                   "Если письма нет, проверьте «Спам»."})
 
 
 class PasswordResetConfirmView(APIView):

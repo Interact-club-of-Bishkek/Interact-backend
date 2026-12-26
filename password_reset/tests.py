@@ -1,3 +1,5 @@
+from unittest import mock
+
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -11,7 +13,7 @@ def code_from_mail():
     return mail.outbox[-1].subject.rsplit(" ", 1)[-1]
 
 
-@override_settings(EMAIL_HOST="smtp.test")
+@override_settings(EMAIL_HOST="smtp.test", EMAIL_HOST_USER="club@test", EMAIL_HOST_PASSWORD="secret")
 class PasswordResetTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -44,9 +46,33 @@ class PasswordResetTests(TestCase):
         self.request_code("AIDANA")
         self.assertEqual(self.confirm(code_from_mail(), identifier="aidana").status_code, 200)
 
-    def test_unknown_account_same_answer_no_mail(self):
-        resp = self.request_code("nobody@example.com")
-        self.assertEqual(resp.status_code, 200)
+    def test_answer_shows_masked_address(self):
+        detail = self.request_code("aidana").data["detail"]
+        self.assertIn("a***@example.com", detail)
+        self.assertNotIn("aidana@", detail)
+
+    def test_unknown_account_is_reported(self):
+        for identifier in ("nobody@example.com", "nobody", "", None):
+            resp = self.request_code(identifier)
+            self.assertEqual(resp.status_code, 400)
+            self.assertIn("не найден", resp.data["error"])
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_match_ignores_case_and_stray_spaces(self):
+        for identifier in (" AIDANA ", "Aidana@Example.com ", "aidana @example.com", "aidana@example.com\u200b"):
+            PasswordResetCode.objects.all().delete()
+            cache.clear()
+            self.assertEqual(self.request_code(identifier).status_code, 200, repr(identifier))
+
+    def test_not_found_suggests_domain_typo(self):
+        self.assertIn("@icloud.com?", self.request_code("aidana@icloud.con").data["error"])
+
+    def test_account_without_email_is_reported(self):
+        for empty in ("", None):
+            Volunteer.objects.filter(pk=self.user.pk).update(email=empty)
+            resp = self.request_code("aidana")
+            self.assertEqual(resp.status_code, 400)
+            self.assertIn("не указана почта", resp.data["error"])
         self.assertEqual(len(mail.outbox), 0)
 
     def test_wrong_code_attempts_limited(self):
@@ -73,16 +99,34 @@ class PasswordResetTests(TestCase):
         self.request_code()
         second = code_from_mail()
         self.request_code()
-        self.request_code()  # 4-й за час — письма не будет
+        resp = self.request_code()  # 4-й за час — письма не будет, и сайт об этом говорит
+        self.assertEqual(resp.status_code, 429)
+        self.assertIn("через час", resp.data["error"])
         self.assertEqual(len(mail.outbox), 3)
         if first != second:
             self.assertEqual(self.confirm(first).status_code, 400)
         self.assertEqual(PasswordResetCode.objects.filter(volunteer=self.user).count(), 3)
 
+    def test_failed_send_is_reported_and_costs_nothing(self):
+        self.request_code()
+        first = code_from_mail()
+        with mock.patch("password_reset.services.send_mail", side_effect=OSError("smtp down")):
+            for _ in range(4):
+                self.assertEqual(self.request_code().status_code, 502)
+        # неотправленные письма не тратят лимит, а код из дошедшего письма ещё действует
+        self.assertEqual(PasswordResetCode.objects.filter(volunteer=self.user).count(), 1)
+        self.assertEqual(self.confirm(first).status_code, 200)
+
 
 class PasswordResetDisabledTests(TestCase):
     @override_settings(EMAIL_HOST="")
     def test_disabled_without_smtp(self):
+        resp = APIClient().post("/api/password-reset/request/", {"identifier": "x"}, format="json")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("не настроен", resp.data["error"])
+
+    @override_settings(EMAIL_HOST="smtp.gmail.com", EMAIL_HOST_USER="", EMAIL_HOST_PASSWORD="")
+    def test_disabled_without_mailbox_password(self):
         resp = APIClient().post("/api/password-reset/request/", {"identifier": "x"}, format="json")
         self.assertEqual(resp.status_code, 400)
         self.assertIn("не настроен", resp.data["error"])

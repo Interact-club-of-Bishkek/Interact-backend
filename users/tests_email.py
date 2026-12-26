@@ -29,6 +29,13 @@ class RegistrationEmailTests(TestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertIn("email", resp.data)
 
+    def test_domain_typo_is_rejected_with_hint(self):
+        for typo, right in [("gmail.con", "gmail.com"), ("gmial.com", "gmail.com"), ("mail.ry", "mail.ru")]:
+            resp = self.register(email=f"aida@{typo}")
+            self.assertEqual(resp.status_code, 400, typo)
+            self.assertIn(f"@{right}?", str(resp.data["email"][0]))
+        self.assertEqual(self.register(email="aida@school.edu.kg").status_code, 201)
+
 
 class ProfileEmailTests(TestCase):
     def setUp(self):

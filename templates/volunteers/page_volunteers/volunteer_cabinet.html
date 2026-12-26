@@ -1185,7 +1185,11 @@
             if (fileInput.files.length > 0) formData.append('image', fileInput.files[0]);
             try {
                 const res = await authFetch('/api/profile/', { method: 'PATCH', body: formData });
-                if (res.ok) { showToast(t.saveSuccess); closeProfileModal(); init(); } else showToast(t.saveErr, "error");
+                if (res.ok) { showToast(t.saveSuccess); closeProfileModal(); init(); }
+                else {
+                    const err = await res.json().catch(() => ({}));
+                    showToast(Array.isArray(err.email) ? err.email[0] : t.saveErr, "error");
+                }
             } catch (e) { showToast(t.toastErr, "error"); } finally { btn.innerHTML = originalText; btn.disabled = false; }
         }
 
