@@ -1,24 +1,27 @@
 """
-Баллы за обзвон: отметка волонтёра сама попадает в заявку на баллы.
+Баллы за спонсоров: отметка волонтёра сама попадает в заявку на баллы.
 
-Чтобы у куратора не копилась куча заявок, все отметки волонтёра за неделю складываются в одну,
-пока её не проверили: количество — это число отметок, в комментарии спонсоры и вердикты.
-После проверки следующие отметки идут в новую заявку. Неделя, а не дольше, потому что
-по дате заявки считается серия «недель подряд» (stats/services.py).
+Задания выбирает мини-куратор: одно за каждодневное обновление, другое за согласие.
+Не выбрано — заявки нет. Чтобы у куратора не копилась куча заявок, отметки волонтёра
+за неделю складываются в одну заявку на задание, пока её не проверили: количество — это
+число отметок, в комментарии спонсоры и вердикты. После проверки начинается новая заявка.
+Неделя, а не дольше, потому что по дате заявки считается серия «недель подряд» (stats/services.py).
 """
 import re
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from points_window.services import apply_deadlines
 from users.models import ActivitySubmission, ActivityTask, AppSettings, Volunteer
 
 from .models import SponsorCheckin
+from .services import FINAL, plan_of
 
-TASK_TITLE = "Обзвон спонсоров"
+# Поле отметки с заявкой: поле плана с заданием
+CLAIMS = {"submission": "daily_task", "agreed_submission": "agreed_task"}
 
 
 def points_for(task, marks):
@@ -26,7 +29,7 @@ def points_for(task, marks):
     Баллы за отметки. Если в названии задания есть число («Обзвон более 3 спонсоров»),
     его баллы даются за столько отметок, а одна отметка стоит долю от них.
     """
-    number = re.search(r"\d+", task.title)
+    number = re.search(r"\b\d{1,2}\b", task.title)  # годы и другие большие числа не в счёт
     per = max(int(number.group()), 1) if number else 1
     return (Decimal(task.points) * marks / per).quantize(Decimal("0.1"), ROUND_HALF_UP)
 
@@ -36,34 +39,31 @@ def _is_open():
     return app_settings.is_points_submission_open
 
 
-def _is_calls(title):
-    title = title.lower()
-    return "обзвон" in title and "спонсор" in title
+def allowed_tasks(team):
+    """Из чего выбирает мини-куратор: общие задания, задания команды и команд направления. Без штрафов и корректировок."""
+    own = Q(command=None)
+    if team.command_id:
+        own |= Q(command=team.command_id)
+    if team.direction_id:
+        own |= Q(command__direction=team.direction_id)
+    tasks = ActivityTask.objects.filter(own).select_related("command").order_by("order", "title")
+    return [task for task in tasks if not re.search("штраф|корректировка", task.title.lower())]
 
 
-def calls_task(command_id=None):
-    """
-    Задание клуба про обзвон спонсоров («Обзвон спонсора» и похожие) из справочника: баллы за отметку берутся из него.
-    Сначала задание этой команды, потом общее, потом любое. Если нет никакого, создаём.
-    """
-    found = [task for task in ActivityTask.objects.all() if _is_calls(task.title)]
-    if found:
-        return min(found, key=lambda task: 0 if command_id and task.command_id == command_id
-                   else 1 if task.command_id is None else 2)
-    return ActivityTask.objects.create(title=TASK_TITLE, title_en="Sponsor calls", points=1, is_flexible=True)
+def task_data(task):
+    return task and {"id": task.pk, "title": task.title, "per_mark": points_for(task, 1)}
 
 
-def _open_claim(volunteer, team, today):
+def _open_claim(field, task, volunteer, team, today):
     """Непроверенная заявка этой недели, которую видит тот же куратор, или новая."""
     # Блокируем волонтёра, чтобы две отметки сразу не создали две заявки
     Volunteer.objects.select_for_update().get(pk=volunteer.pk)
-    task = calls_task(team.command_id)
     direction = team.command.direction if team.command_id else team.direction
     target = {"volunteer": volunteer, "task": task, "command": team.command, "direction": direction}
     monday = today - timedelta(days=today.weekday())
     claim = (ActivitySubmission.objects.select_for_update(of=("self",))
              # Отчёт, который волонтёр написал сам, не трогаем
-             .filter(Exists(SponsorCheckin.objects.filter(submission=OuterRef("pk"))),
+             .filter(Exists(SponsorCheckin.objects.filter(**{field: OuterRef("pk")})),
                      **target, status="pending", date__gte=monday).first())
     return claim or ActivitySubmission(**target, quantity=0)
 
@@ -82,8 +82,9 @@ def _describe(checkins):
     return "\n".join(lines)
 
 
-def _refresh(claim, today):
-    checkins = list(claim.sponsor_checkins.select_related("sponsor__miniteam").order_by("date", "pk"))
+def _refresh(field, claim, today):
+    checkins = list(SponsorCheckin.objects.filter(**{field: claim}).select_related("sponsor__miniteam")
+                    .order_by("date", "pk"))
     if not checkins:
         claim.delete()
         return
@@ -94,26 +95,42 @@ def _refresh(claim, today):
     claim.save()
 
 
-def claim_points(checkin, user):
-    """Добавляет отметку в заявку на баллы. Вызывать в транзакции."""
+def _link(checkin, field, claim):
+    setattr(checkin, field, claim)
+    checkin.save(update_fields=[field])
+
+
+def claim_points(checkin, previous_status, user):
+    """Добавляет отметку в заявки на баллы. Вызывать в транзакции."""
     sponsor, today = checkin.sponsor, timezone.localdate()
-    if checkin.submission_id:
-        # Отметку за сегодня поправили: меняем заявку, если её ещё не проверили
-        claim = (ActivitySubmission.objects.select_for_update(of=("self",))
-                 .filter(pk=checkin.submission_id, status="pending").first())
-        if claim is None:
-            return
-        if checkin.status == "pending":
-            checkin.submission = None
-            checkin.save(update_fields=["submission"])
-        _refresh(claim, today)
-        return
-    # «Ожидает внимания» значит, что спонсору ещё не звонили
-    if checkin.status == "pending" or sponsor.assigned_volunteer_id != user.pk or not _is_open():
-        return
-    claim = _open_claim(user, sponsor.miniteam, today)
-    if claim.pk is None:
-        claim.save()
-    checkin.submission = claim
-    checkin.save(update_fields=["submission"])
-    _refresh(claim, today)
+    plan = plan_of(sponsor.miniteam)
+    counts = {
+        # «Ожидает внимания» значит, что спонсору ещё не звонили. После вердикта обновлений уже нет, только исправления
+        "submission": checkin.status != "pending",
+        "agreed_submission": checkin.status == "agreed",
+    }
+    new = {
+        "submission": previous_status not in FINAL,
+        # За одно согласие платим один раз, даже если вердикт потом меняли
+        "agreed_submission": previous_status != "agreed"
+                             and not sponsor.checkins.filter(agreed_submission__isnull=False).exists(),
+    }
+    for field, task_field in CLAIMS.items():
+        claim_id = getattr(checkin, f"{field}_id")
+        if claim_id:
+            # Отметку за сегодня поправили: меняем заявку, если её ещё не проверили
+            claim = (ActivitySubmission.objects.select_for_update(of=("self",))
+                     .filter(pk=claim_id, status="pending").first())
+            if claim:
+                if not counts[field]:
+                    _link(checkin, field, None)
+                _refresh(field, claim, today)
+            continue
+        task = getattr(plan, task_field, None)
+        if not (task and counts[field] and new[field] and sponsor.assigned_volunteer_id == user.pk and _is_open()):
+            continue
+        claim = _open_claim(field, task, user, sponsor.miniteam, today)
+        if claim.pk is None:
+            claim.save()
+        _link(checkin, field, claim)
+        _refresh(field, claim, today)

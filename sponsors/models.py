@@ -26,6 +26,11 @@ class MiniTeamPlan(models.Model):
                                 validators=[MinValueValidator(EARLIEST_TIME, "Время дедлайна — не раньше 08:00.")],
                                 help_text="До этого времени волонтёры отмечаются каждый день, пока нет согласия "
                                           "или отказа. За час приходит напоминание")
+    daily_task = models.ForeignKey("users.ActivityTask", on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+", verbose_name="Задание за обновление",
+                                   help_text="За каждую отметку по спонсору волонтёр получает заявку на баллы")
+    agreed_task = models.ForeignKey("users.ActivityTask", on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name="+", verbose_name="Задание за согласие")
     deadline_since = models.DateField("Отмечаются с", null=True, editable=False)
     reminded_on = models.DateField("Последнее напоминание", null=True, editable=False)
 
@@ -87,6 +92,8 @@ class SponsorCheckin(models.Model):
     comment = models.TextField("Комментарий", blank=True)
     submission = models.ForeignKey("users.ActivitySubmission", on_delete=models.SET_NULL, null=True, editable=False,
                                    related_name="sponsor_checkins", verbose_name="Заявка на баллы")
+    agreed_submission = models.ForeignKey("users.ActivitySubmission", on_delete=models.SET_NULL, null=True,
+                                          editable=False, related_name="+", verbose_name="Заявка за согласие")
 
     class Meta:
         verbose_name = "Отметка по спонсору"

@@ -16,13 +16,13 @@ from projects.models import Project
 from users.models import MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
 
 from .access import Access, candidates
-from .claims import claim_points
+from .claims import allowed_tasks, claim_points, task_data
 from .excel import workbook
 from .models import EARLIEST_TIME, MiniTeamPlan, SponsorCheckin
 from .reminders import BASE_URL
 from .roles import NAMES, roles_display, roles_of, set_roles, with_roles
 from .serializers import CheckinInputSerializer, ProjectFormSerializer, SponsorInputSerializer, team_data
-from .services import person_name, plan_of, teams_with_data
+from .services import FINAL, person_name, plan_of, teams_with_data
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -35,6 +35,8 @@ class TeamInputSerializer(serializers.Serializer):
     project_name = serializers.CharField(max_length=100, allow_blank=True, required=False)
     deadline = serializers.TimeField(allow_null=True, required=False, validators=[
         MinValueValidator(EARLIEST_TIME, "Время дедлайна — не раньше 08:00.")])
+    daily_task = serializers.IntegerField(allow_null=True, required=False)
+    agreed_task = serializers.IntegerField(allow_null=True, required=False)
 
 
 class BaseViewSet(viewsets.GenericViewSet):
@@ -90,6 +92,15 @@ class TeamViewSet(BaseViewSet):
                 plan.project = get_object_or_404(_projects(self.access), pk=pk) if pk else None
 
     @staticmethod
+    def _set_tasks(plan, team, data):
+        for field in ("daily_task", "agreed_task"):
+            if field in data and data[field] != getattr(plan, f"{field}_id"):
+                task = next((t for t in allowed_tasks(team) if t.pk == data[field]), None)
+                if data[field] and task is None:
+                    raise ValidationError({field: "Выберите задание из списка."})
+                setattr(plan, field, task)
+
+    @staticmethod
     def _announce_deadline(team, plan):
         send(Volunteer.objects.filter(miniteam_roles__in=with_roles(team.memberships, ("member", "basist"))),
              f"Дедлайн каждый день в {plan.deadline:%H:%M}: {team.title}",
@@ -127,7 +138,7 @@ class TeamViewSet(BaseViewSet):
     def partial_update(self, request, pk=None):
         team = self.get_object()
         self.allow(self.access.lead(team))
-        if set(request.data) - {"deadline"}:
+        if set(request.data) - {"deadline", "daily_task", "agreed_task"}:
             self.allow(self.access.manage(team), "Название и проект меняет куратор.")
         plan = plan_of(team) or MiniTeamPlan(miniteam=team)
         serializer = TeamInputSerializer(data=request.data, partial=True)
@@ -137,6 +148,7 @@ class TeamViewSet(BaseViewSet):
             team.title = data["title"]
             team.save()
         self._set_project(plan, data)
+        self._set_tasks(plan, team, data)
         moved = "deadline" in data and data["deadline"] != plan.deadline
         if moved:
             plan.deadline = data["deadline"]
@@ -159,6 +171,13 @@ class TeamViewSet(BaseViewSet):
         parent = next((item for item in own if str(item.pk) == parent_id), None)
         self.allow(parent is not None)
         return Response(_people(candidates(MiniTeam(**{kind: parent}))))
+
+    @action(detail=True, methods=["get"])
+    def tasks(self, request, pk=None):
+        """Задания клуба, из которых мини-куратор выбирает, за что давать баллы."""
+        team = self.get_object()
+        self.allow(self.access.lead(team))
+        return Response([task_data(task) for task in allowed_tasks(team)])
 
     @action(detail=True, methods=["get"], url_path="candidates")
     def member_candidates(self, request, pk=None):
@@ -262,6 +281,9 @@ class SponsorViewSet(BaseViewSet):
         sponsor = get_object_or_404(self.get_queryset().select_for_update(of=("self",)), pk=pk)
         fill = self.access.fill(sponsor.miniteam)
         self.allow(fill or sponsor.assigned_volunteer_id == request.user.pk, "Этот спонсор закреплён не за вами.")
+        previous = sponsor.status
+        self.allow(fill or previous not in FINAL,
+                   "Вердикт уже есть. Исправить его может базист, мини-куратор или куратор.")
         serializer = CheckinInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -272,7 +294,7 @@ class SponsorViewSet(BaseViewSet):
         checkin, _ = SponsorCheckin.objects.update_or_create(
             sponsor=sponsor, date=timezone.localdate(),
             defaults={"volunteer": request.user, "status": sponsor.status, "comment": sponsor.comment or ""})
-        claim_points(checkin, request.user)
+        claim_points(checkin, previous, request.user)
         return self._respond(sponsor)
 
     @action(detail=True, methods=["get"])

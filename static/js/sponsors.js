@@ -197,7 +197,9 @@
             document.dispatchEvent(new CustomEvent('sponsor-checked'));
         }));
         return el('div', 'sb-form', el('p', 'sb-label', `${sponsor.name}: что сегодня?`), choices,
-            field('Комментарий', comment), error, el('div', 'sb-row', save));
+            field('Комментарий', comment),
+            team.rights.fill ? null : el('p', 'sb-muted', 'После согласия или отказа изменить вердикт сможет только базист, мини-куратор или куратор.'),
+            error, el('div', 'sb-row', save));
     }
 
     function assigneeOptions(team) {
@@ -301,7 +303,8 @@
                     el('h3', 'sb-title', team.title),
                     el('p', 'sb-muted', `Проект: ${team.project ? team.project.name : 'не указан'}`,
                         team.project && !team.project.is_published ? ' (не готов)' : ''),
-                    el('p', 'sb-muted', `${deadlineLine(team)}. Мини-куратор: ${leaders.join(', ') || 'не назначен'}`)),
+                    el('p', 'sb-muted', `${deadlineLine(team)}. Мини-куратор: ${leaders.join(', ') || 'не назначен'}`),
+                    el('p', 'sb-muted', pointsLine(team))),
                 toggle),
             counts(team.report));
         if (team.report.waiting_today) {
@@ -312,22 +315,45 @@
 
         card.append(sponsorTable(team));
         if (team.rights.fill) card.append(addSponsor(team));
-        if (team.rights.lead) card.append(deadlineForm(team));
+        if (team.rights.lead) card.append(rulesForm(team));
         card.append(membersBlock(team));
         if (team.rights.manage) card.append(teamSettings(team));
         return card;
     }
 
     const DEADLINE_HINT = 'До этого времени волонтёры каждый день отмечают своих спонсоров, пока не получат согласие или отказ. За час тем, кто не отметился, приходит напоминание.';
+    const points = (value) => `${String(Number(value)).replace('.', ',')} б.`;
 
-    function deadlineForm(team) {
+    function pointsLine(team) {
+        const parts = [];
+        if (team.daily_task) parts.push(`обновление ${points(team.daily_task.per_mark)}`);
+        if (team.agreed_task) parts.push(`согласие ${points(team.agreed_task.per_mark)}`);
+        return parts.length ? `Баллы: ${parts.join(', ')}` : 'Баллы за отметки не настроены';
+    }
+
+    /** Дедлайн и задания, за которые волонтёры получают баллы. */
+    function rulesForm(team) {
         const time = input('time', { value: team.deadline || '', min: '08:00' });
+        const label = (task) => `${task.title}: ${points(task.per_mark)}`;
+        const picker = (task) => select([['', 'Без баллов'], ...(task ? [[task.id, label(task)]] : [])], task ? task.id : '');
+        const daily = picker(team.daily_task);
+        const agreed = picker(team.agreed_task);
         const error = errorLine();
-        const save = button('Сохранить дедлайн', 'plain', () => run(save, error, async () => {
-            replaceTeam(await request(`teams/${team.id}/`, 'PATCH', { deadline: time.value || null }));
+        request(`teams/${team.id}/tasks/`).then((tasks) => [daily, agreed].forEach((node) => {
+            const chosen = node.value;
+            tasks.filter((task) => String(task.id) !== chosen).forEach((task) => node.append(new Option(label(task), task.id)));
+        })).catch((err) => { error.textContent = err.message; });
+        const save = button('Сохранить', 'plain', () => run(save, error, async () => {
+            replaceTeam(await request(`teams/${team.id}/`, 'PATCH', {
+                deadline: time.value || null, daily_task: daily.value || null, agreed_task: agreed.value || null,
+            }));
         }));
-        return el('div', 'sb-form', el('div', 'sb-inline', field('Дедлайн на каждый день', time), save),
-            el('p', 'sb-muted', DEADLINE_HINT), error);
+        return el('div', 'sb-form', el('p', 'sb-label', 'Дедлайн и баллы'),
+            el('div', 'sb-grid', field('Дедлайн на каждый день', time), field('Задание за обновление', daily),
+                field('Задание за согласие', agreed)),
+            el('p', 'sb-muted', DEADLINE_HINT),
+            el('p', 'sb-muted', 'Отметка сама уходит куратору в заявку на баллы. В день согласия засчитываются оба задания.'),
+            error, el('div', 'sb-row', save));
     }
 
     /** Должности кнопками: можно выбрать несколько, последнюю снять нельзя. */
