@@ -34,7 +34,7 @@ def points_for(task, marks):
     return (Decimal(task.points) * marks / per).quantize(Decimal("0.1"), ROUND_HALF_UP)
 
 
-def _is_open():
+def is_open():
     app_settings, _ = apply_deadlines(AppSettings.get_settings())
     return app_settings.is_points_submission_open
 
@@ -127,7 +127,7 @@ def claim_points(checkin, previous_status, user):
                 _refresh(field, claim, today)
             continue
         task = getattr(plan, task_field, None)
-        if not (task and counts[field] and new[field] and sponsor.assigned_volunteer_id == user.pk and _is_open()):
+        if not (task and counts[field] and new[field] and sponsor.assigned_volunteer_id == user.pk and is_open()):
             continue
         claim = _open_claim(field, task, user, sponsor.miniteam, today)
         if claim.pk is None:

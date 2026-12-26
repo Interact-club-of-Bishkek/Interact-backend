@@ -27,7 +27,8 @@
     let projects = null;
     let view = 'teams';
     const open = new Set();      // раскрытые мини-команды
-    const crew = new Set();      // раскрытые составы
+    const panes = new Map();     // что открыто внутри мини-команды: вкладка, фильтр, поиск
+    const search = { query: '', parent: '' }; // поиск по мини-командам
     let editing = null;          // { id, mode: 'check' | 'edit' | 'history' }
     let openTask = null;         // спонсор, раскрытый на странице заданий
 
@@ -57,6 +58,35 @@
         if (value !== undefined && value !== null) node.value = value;
         return node;
     }
+    /** Кнопка со значком Font Awesome: название видно при наведении и читается вслух. */
+    function iconButton(icon, label, onClick, pressed) {
+        const node = button(el('i', `fas fa-${icon}`), 'plain', onClick);
+        node.classList.add('sb-icon');
+        node.title = label;
+        node.setAttribute('aria-label', label);
+        node.setAttribute('aria-expanded', String(pressed));
+        return node;
+    }
+    function tabs(items, current, onPick, label) {
+        const group = el('div', 'sb-tabs');
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', label);
+        group.append(...items.map(([id, name]) => {
+            const node = button(name, 'tab', () => onPick(id));
+            node.setAttribute('aria-pressed', String(id === current));
+            return node;
+        }));
+        return group;
+    }
+    function searchInput(label, value, onType) {
+        const node = input('search', { placeholder: label, value });
+        node.classList.add('sb-input', 'sb-search');
+        node.setAttribute('aria-label', label);
+        node.addEventListener('input', () => onType(node.value));
+        return node;
+    }
+    const matches = (query, ...texts) => texts.join(' ').toLowerCase().includes(query.trim().toLowerCase());
+
     function errorLine() {
         const node = el('p', 'sb-error');
         node.setAttribute('role', 'alert');
@@ -128,7 +158,7 @@
             else if (/^@[\w.]+$/.test(value)) href = `https://instagram.com/${value.slice(1)}`;
             else if (/^\+?[\d\s()-]{9,20}$/.test(value)) href = `tel:${value.replace(/[^\d+]/g, '')}`;
             if (!href) return part;
-            const link = el('a', '', value);
+            const link = el('a', '', value.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''));
             link.href = href;
             if (!href.startsWith('tel:')) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
             return link;
@@ -143,7 +173,7 @@
         const mode = editing && editing.id === sponsor.id ? editing.mode : null;
         const toggle = (next) => () => { editing = mode === next ? null : { id: sponsor.id, mode: next }; render(); };
         const cell = (label, ...children) => {
-            const node = el('td', '', ...children);
+            const node = el('td', children[0] === '—' ? 'sb-empty' : '', ...children);
             node.dataset.label = label;
             return node;
         };
@@ -152,22 +182,22 @@
         const state = sponsor.needs_checkin ? el('b', 'sb-warn', 'Нет отметки сегодня')
             : sponsor.last_checkin ? (marked ? 'Сегодня' : day(sponsor.last_checkin)) : '—';
 
-        const actions = el('td', 'sb-tools');
+        const actions = el('div', 'sb-row');
         if (sponsor.can_check) {
             const label = final ? 'Изменить' : 'Отметиться';
             actions.append(button(label, sponsor.needs_checkin && sponsor.mine ? 'main' : 'plain', toggle('check')));
         }
-        actions.append(button('История', 'plain', toggle('history')));
-        if (team.rights.fill) actions.append(button('Править', 'plain', toggle('edit')));
+        actions.append(iconButton('clock-rotate-left', 'История отметок', toggle('history'), mode === 'history'));
+        if (team.rights.fill) actions.append(iconButton('pen', 'Править спонсора', toggle('edit'), mode === 'edit'));
 
-        const row = el('tr', sponsor.mine ? 'sb-mine' : '',
+        const row = el('tr', `sb-line sb-line-${sponsor.status}${sponsor.mine ? ' sb-mine' : ''}`,
             cell('Спонсор', el('b', '', sponsor.name)),
             cell('Контакт', ...contact(sponsor.contact)),
             cell('Вердикт', pill(sponsor.status)),
             cell('Комментарий', sponsor.comment || '—'),
             cell('Волонтёр', sponsor.volunteer ? sponsor.volunteer.name : el('span', 'sb-warn', 'Не назначен')),
             cell('Отметка', state),
-            actions);
+            el('td', 'sb-tools', actions));
         if (!mode) return [row];
         const panel = { check: checkPanel, edit: editPanel, history: historyPanel }[mode](team, sponsor);
         const wide = el('td', 'sb-panel', panel);
@@ -197,9 +227,15 @@
             document.dispatchEvent(new CustomEvent('sponsor-checked'));
         }));
         return el('div', 'sb-form', el('p', 'sb-label', `${sponsor.name}: что сегодня?`), choices,
-            field('Комментарий', comment),
+            field('Комментарий', comment), closedNote(team, sponsor),
             team.rights.fill ? null : el('p', 'sb-muted', 'После согласия или отказа изменить вердикт сможет только базист, мини-куратор или куратор.'),
             error, el('div', 'sb-row', save));
+    }
+
+    /** Своему спонсору без баллов: приём закрыт, хотя задания в мини-команде выбраны. */
+    function closedNote(team, sponsor) {
+        const isUnpaid = !data.points_open && sponsor.mine && !sponsor.claimed && (team.daily_task || team.agreed_task);
+        return isUnpaid ? el('p', 'sb-warn', 'Приём баллов закрыт, отметка сохранится без баллов') : null;
     }
 
     function assigneeOptions(team) {
@@ -243,15 +279,59 @@
         return list;
     }
 
-    function sponsorTable(team) {
-        if (!team.sponsors.length) return el('p', 'sb-muted', 'Спонсоров пока нет.');
+    function sponsorTable(team, sponsors) {
         // Сначала то, что ждёт отметки от меня, потом остальные мои, потом вся база
         const weight = (sponsor) => (sponsor.mine ? (sponsor.needs_checkin ? 0 : 1) : 2);
-        const sorted = [...team.sponsors].sort((a, b) => weight(a) - weight(b));
+        const sorted = [...sponsors].sort((a, b) => weight(a) - weight(b));
         const head = ['Спонсор', 'Номер / инста / ссылка', 'Вердикт', 'Комментарий', 'Волонтёр', 'Отметка', ''];
-        return el('div', 'sb-scroll', el('table', 'sb-table',
+        return el('div', 'sb-scroll', el('table', 'sb-table sb-base',
             el('thead', '', el('tr', '', head.map((title) => el('th', '', title)))),
             el('tbody', '', sorted.flatMap((sponsor) => sponsorRows(team, sponsor)))));
+    }
+
+    /** Действия с базой: стоят в одной строке с вкладками. */
+    function sponsorTools(team, pane) {
+        const tools = el('div', 'sb-row');
+        if (team.rights.fill) {
+            const add = button(pane.adding ? 'Скрыть форму' : 'Добавить спонсора', pane.adding ? 'plain' : 'main',
+                () => { pane.adding = !pane.adding; render(); });
+            add.setAttribute('aria-expanded', String(pane.adding));
+            tools.append(add);
+        }
+        if (team.rights.export) {
+            const excel = button('Скачать Excel', 'plain', () => downloadExcel(excel, team));
+            tools.append(excel);
+        }
+        return tools;
+    }
+
+    /** База мини-команды: новый спонсор, фильтр по вердикту, поиск, таблица. */
+    function sponsorsPane(team, pane) {
+        const form = pane.adding && team.rights.fill ? addSponsor(team) : null;
+        if (!team.sponsors.length) {
+            return [form, el('p', 'sb-muted', team.rights.fill ? 'Спонсоров пока нет. Добавьте первого.'
+                : 'Спонсоров пока нет. Их добавляет базист.')];
+        }
+
+        const table = el('div');
+        const drawTable = () => {
+            const shown = team.sponsors.filter((sponsor) => (pane.filter === 'all'
+                || (pane.filter === 'mine' ? sponsor.mine : sponsor.status === pane.filter))
+                && matches(pane.query, sponsor.name, sponsor.contact, sponsor.comment, sponsor.volunteer?.name || ''));
+            table.replaceChildren(shown.length ? sponsorTable(team, shown)
+                : el('p', 'sb-muted', 'Никого не нашлось. Измените поиск или фильтр.'));
+        };
+        const mine = team.sponsors.filter((sponsor) => sponsor.mine).length;
+        const filters = [['all', `Все ${team.sponsors.length}`],
+            ...(mine && mine < team.sponsors.length ? [['mine', `Мои ${mine}`]] : []),
+            ...STATUSES.filter(([id]) => team.report[id] || pane.filter === id).map(([id, name]) => [id, `${name} ${team.report[id]}`])];
+        if (!filters.some(([id]) => id === pane.filter)) pane.filter = 'all';
+        const controls = el('div', 'sb-controls',
+            tabs(filters, pane.filter, (id) => { pane.filter = id; render(); }, 'Каких спонсоров показать'),
+            team.sponsors.length > 5 || pane.query
+                ? searchInput('Найти спонсора', pane.query, (value) => { pane.query = value; drawTable(); }) : null);
+        drawTable();
+        return [form, controls, table];
     }
 
     function addSponsor(team) {
@@ -288,36 +368,59 @@
         el('span', 'sb-pill sb-rejected', `Отказ: ${report.rejected}`),
         el('span', 'sb-pill sb-pending', `Ожидает внимания: ${report.pending}`));
 
+    /** Полоса вердиктов: сразу видно, сколько базы уже закрыто. */
+    function verdictBar(report) {
+        const bar = el('div', 'sb-meter', STATUSES.filter(([id]) => report[id]).map(([id]) => {
+            const part = el('span', `sb-${id}`);
+            part.style.flexGrow = report[id];
+            return part;
+        }));
+        bar.setAttribute('role', 'img');
+        bar.setAttribute('aria-label', STATUSES.map(([id, name]) => `${name}: ${report[id]}`).join(', '));
+        return bar;
+    }
+
     function teamCard(team) {
         const isOpen = open.has(team.id);
-        const toggle = button(isOpen ? 'Свернуть' : 'Открыть базу', isOpen ? 'plain' : 'main', () => {
+        const toggle = button(isOpen ? 'Свернуть' : 'Открыть', isOpen ? 'plain' : 'main', () => {
             if (isOpen) open.delete(team.id); else open.add(team.id);
             render();
         });
         toggle.setAttribute('aria-expanded', String(isOpen));
+        toggle.setAttribute('aria-label', `${isOpen ? 'Свернуть' : 'Открыть'}: ${team.title}`);
         const leaders = team.members.filter((member) => member.roles.includes('mini_curator')).map((member) => member.name);
+        const fact = (label, value) => el('div', '', el('dt', '', label), el('dd', '', value));
+        const { report } = team;
         const card = el('article', 'sb-card',
-            el('div', 'sb-head',
-                el('div', '',
-                    el('p', 'sb-kicker', team.parent.name),
-                    el('h3', 'sb-title', team.title),
-                    el('p', 'sb-muted', `Проект: ${team.project ? team.project.name : 'не указан'}`,
-                        team.project && !team.project.is_published ? ' (не готов)' : ''),
-                    el('p', 'sb-muted', `${deadlineLine(team)}. Мини-куратор: ${leaders.join(', ') || 'не назначен'}`),
-                    el('p', 'sb-muted', pointsLine(team))),
-                toggle),
-            counts(team.report));
-        if (team.report.waiting_today) {
-            card.append(el('p', 'sb-warn', `Сегодня ещё не отмечено: ${team.report.waiting_today}`));
+            el('div', 'sb-head', el('h3', 'sb-title', team.title), toggle),
+            el('dl', 'sb-facts',
+                fact('Проект', team.project ? `${team.project.name}${team.project.is_published ? '' : ' (не готов)'}` : 'Не указан'),
+                fact('Мини-куратор', leaders.join(', ') || 'Не назначен'),
+                fact('Дедлайн', team.deadline ? `Каждый день в ${team.deadline}` : 'Не поставлен'),
+                fact('Баллы', pointsLine(team))),
+            report.total ? verdictBar(report) : null,
+            // В открытой базе те же числа стоят на кнопках фильтра
+            report.total && !isOpen ? el('ul', 'sb-legend', STATUSES.map(([id, name]) => el('li', report[id] ? '' : 'sb-none',
+                el('i', `sb-dot sb-${id}`), `${name} `, el('b', '', String(report[id]))))) : null,
+            !report.total && !isOpen ? el('p', 'sb-muted', 'Спонсоров пока нет') : null);
+        if (report.waiting_today) {
+            card.append(el('p', 'sb-warn', `Сегодня ещё не отмечено: ${report.waiting_today}`));
         }
         card.dataset.team = team.id;
         if (!isOpen) return card;
 
-        card.append(sponsorTable(team));
-        if (team.rights.fill) card.append(addSponsor(team));
-        if (team.rights.lead) card.append(rulesForm(team));
-        card.append(membersBlock(team));
-        if (team.rights.manage) card.append(teamSettings(team));
+        if (!panes.has(team.id)) panes.set(team.id, { tab: 'sponsors', filter: 'all', query: '', adding: false });
+        const pane = panes.get(team.id);
+        const sections = [['sponsors', 'Спонсоры'], ['members', `Состав ${team.members.length}`],
+            ...(team.rights.lead ? [['settings', 'Настройки']] : [])];
+        const content = {
+            sponsors: () => sponsorsPane(team, pane),
+            members: () => [membersBlock(team)],
+            settings: () => [rulesForm(team), team.rights.manage ? teamSettings(team) : null],
+        };
+        card.append(el('div', 'sb-sections', tabs(sections, pane.tab, (id) => { pane.tab = id; render(); }, `Разделы: ${team.title}`),
+            pane.tab === 'sponsors' ? sponsorTools(team, pane) : null),
+            el('div', 'sb-pane', content[pane.tab]()));
         return card;
     }
 
@@ -328,7 +431,7 @@
         const parts = [];
         if (team.daily_task) parts.push(`обновление ${points(team.daily_task.per_mark)}`);
         if (team.agreed_task) parts.push(`согласие ${points(team.agreed_task.per_mark)}`);
-        return parts.length ? `Баллы: ${parts.join(', ')}` : 'Баллы за отметки не настроены';
+        return parts.length ? parts.join(', ').replace(/^./, (letter) => letter.toUpperCase()) : 'Не настроены';
     }
 
     /** Дедлайн и задания, за которые волонтёры получают баллы. */
@@ -375,15 +478,7 @@
     }
 
     function membersBlock(team) {
-        const isOpen = crew.has(team.id);
-        const toggle = button(`Состав: ${team.members.length}`, 'plain', () => {
-            if (isOpen) crew.delete(team.id); else crew.add(team.id);
-            render();
-        });
-        toggle.setAttribute('aria-expanded', String(isOpen));
-        const block = el('div', 'sb-form', el('div', 'sb-row', toggle));
-        if (!isOpen) return block;
-
+        const block = el('div');
         const error = errorLine();
         const change = (node, volunteer, roles) => run(node, error, async () => {
             replaceTeam(await request(`teams/${team.id}/members/`, 'POST', { volunteer, roles }));
@@ -457,7 +552,7 @@
             data.teams = data.teams.filter((item) => item.id !== team.id);
             render();
         }));
-        return el('details', 'sb-form', el('summary', '', 'Настройки мини-команды'),
+        return el('div', 'sb-form', el('p', 'sb-label', 'Название и проект'),
             el('div', 'sb-grid', field('Название', title), picker.nodes), error, el('div', 'sb-row', save, remove));
     }
 
@@ -609,7 +704,7 @@
             const total = { agreed: 0, review: 0, rejected: 0, pending: 0, total: 0 };
             teams.forEach((team) => Object.keys(total).forEach((key) => { total[key] += team.report[key]; }));
             return el('article', 'sb-card', el('p', 'sb-kicker', 'Проект'), el('h3', 'sb-title', name),
-                el('p', 'sb-muted', `Всего спонсоров: ${total.total}`), counts(total),
+                el('p', 'sb-muted', `Всего спонсоров: ${total.total}`), total.total ? verdictBar(total) : null, counts(total),
                 teams.map((team) => teamReport(team)));
         });
     }
@@ -618,7 +713,7 @@
         const { report } = team;
         const head = ['Волонтёр', 'Спонсоров', 'Согласие', 'Рассматривают', 'Отказ', 'Ожидает', 'Пропущено дней'];
         const cell = (label, value, className = '') => {
-            const node = el('td', className, String(value));
+            const node = el('td', className || (value === 0 ? 'sb-none' : ''), String(value));
             node.dataset.label = label;
             return node;
         };
@@ -630,42 +725,41 @@
             el('p', 'sb-muted', `${deadlineLine(team)}. Всего ${report.total}, без волонтёра ${report.unassigned}, `
                 + `сегодня не отмечено ${report.waiting_today}.`),
             counts(report),
-            rows.length ? el('div', 'sb-scroll', el('table', 'sb-table', el('thead', '',
+            rows.length ? el('div', 'sb-scroll', el('table', 'sb-table sb-numbers', el('thead', '',
                 el('tr', '', head.map((title) => el('th', '', title)))), el('tbody', '', rows))) : null);
     }
 
     // ---------- страница ----------
 
-    async function downloadExcel(node) {
+    /** Без мини-команды скачивается всё, что человеку можно. */
+    async function downloadExcel(node, team) {
         const error = box.querySelector('.sb-top-error');
         await run(node, error, async () => {
-            const res = await authFetch(`${API}teams/excel/`);
+            const res = await authFetch(`${API}teams/excel/${team ? `?team=${team.id}` : ''}`);
             if (!res.ok) throw new Error('Не получилось скачать файл. Попробуйте ещё раз.');
             const link = el('a');
             link.href = URL.createObjectURL(await res.blob());
-            link.download = `sponsors-${today()}.xlsx`;
+            link.download = `Спонсоры ${team ? `${team.title.replace(/[\\/:*?"<>|]/g, ' ')} ` : ''}${today()}.xlsx`;
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 60000);
         });
+        if (error.textContent) error.scrollIntoView({ block: 'center' });
     }
 
     function toolbar() {
         const bar = el('div', 'sb-bar');
         if (canManage) {
-            const tabs = el('div', 'sb-tabs');
-            [['teams', 'Мини-команды'], ['projects', 'Проекты'], ['report', 'Отчёт']].forEach(([id, name]) => {
-                const tab = button(name, 'tab', () => { view = id; render(); });
-                tab.setAttribute('aria-pressed', String(view === id || (id === 'teams' && view === 'new')));
-                tabs.append(tab);
-            });
-            bar.append(tabs);
+            bar.append(tabs([['teams', 'Мини-команды'], ['projects', 'Проекты'], ['report', 'Отчёт']],
+                view === 'new' ? 'teams' : view, (id) => { view = id; render(); }, 'Разделы'));
         }
         const actions = el('div', 'sb-row');
         if (canManage && data.can_create && view === 'teams') {
             actions.append(button('Создать мини-команду', 'main', () => { view = 'new'; render(); }));
         }
-        if (data.teams.some((team) => team.rights.fill)) {
-            const excel = button('Скачать Excel', 'plain', () => downloadExcel(excel));
+        // Одну мини-команду скачивают кнопкой у её таблицы
+        const label = { all: 'Скачать всю базу', direction: 'Скачать направление' }[data.export];
+        if (label) {
+            const excel = button(label, 'plain', () => downloadExcel(excel));
             actions.append(excel);
         }
         bar.append(actions);
@@ -678,12 +772,28 @@
                 ? 'Мини-команд пока нет. Создайте первую: у неё сразу появятся проект и база спонсоров.'
                 : 'Вас пока не добавили в мини-команду.')];
         }
-        const groups = new Map();
-        data.teams.forEach((team) => {
-            if (!groups.has(team.parent.key)) groups.set(team.parent.key, []);
-            groups.get(team.parent.key).push(team);
-        });
-        return [...groups.values()].flat().map(teamCard);
+        const list = el('div');
+        const drawList = () => {
+            const groups = new Map();
+            data.teams.filter((team) => (!search.parent || team.parent.key === search.parent)
+                && matches(search.query, team.title, team.project?.name || '', ...team.members.map((member) => member.name)))
+                .forEach((team) => {
+                    if (!groups.has(team.parent.key)) groups.set(team.parent.key, []);
+                    groups.get(team.parent.key).push(team);
+                });
+            list.replaceChildren(...[...groups.values()].sort((a, b) => a[0].parent.name.localeCompare(b[0].parent.name, 'ru'))
+                .map((teams) => el('section', 'sb-group', el('h3', 'sb-group-name', teams[0].parent.name), teams.map(teamCard))));
+            if (!groups.size) list.append(el('p', 'sb-muted', 'Ничего не нашлось. Измените поиск или направление.'));
+        };
+        drawList();
+        if (data.teams.length < 4) return [list];
+
+        const parents = new Map(data.teams.map((team) => [team.parent.key, team.parent.name]));
+        const parent = select([['', 'Все направления и команды'], ...parents], search.parent);
+        parent.setAttribute('aria-label', 'Направление или команда');
+        parent.addEventListener('change', () => { search.parent = parent.value; drawList(); });
+        return [el('div', 'sb-controls', searchInput('Найти мини-команду, проект или волонтёра', search.query,
+            (value) => { search.query = value; drawList(); }), parents.size > 1 ? parent : null), list];
     }
 
     function render() {
@@ -726,7 +836,7 @@
             el('h4', 'sb-title', sponsor.name),
             el('p', '', ...contact(sponsor.contact)),
             el('p', 'sb-counts', pill(sponsor.status)),
-            sponsor.comment ? el('p', 'sb-muted', sponsor.comment) : '', state || '',
+            sponsor.comment ? el('p', 'sb-muted', sponsor.comment) : '', state || '', (!isOpen && closedNote(team, sponsor)) || '',
             el('div', 'sb-row', toggle));
         if (isOpen) card.append(checkPanel(team, sponsor));
         return card;
@@ -776,7 +886,6 @@
         .sb-form > .sb-row, .sb-form form > .sb-row { margin-top: 12px; }
         .sb-form summary { cursor: pointer; font-weight: 700; }
         .sb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0 12px; }
-        .sb-inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; } .sb-inline .sb-field { flex: 0 1 380px; margin: 0; }
         .sb-field { display: block; margin-top: 10px; } .sb-field[hidden] { display: none; }
         .sb-field span { display: block; margin-bottom: 4px; font-size: 13px; opacity: .85; }
         .sb-input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid rgba(128,140,160,.5); border-radius: 12px; background: rgba(128,140,160,.12); color: inherit; font: inherit; font-size: 16px; }
@@ -792,16 +901,38 @@
         .sb-table td .sb-warn { margin: 0; }
         .sb-table a { color: inherit; text-decoration: underline; }
         .sb-mine > td { background: rgba(37,99,235,.12); }
-        .sb-tools { white-space: nowrap; text-align: right; } .sb-tools .sb-btn { min-height: 36px; margin: 0 0 4px 6px; padding: 6px 10px; font-size: 13px; }
+        .sb-tools .sb-row { flex-wrap: nowrap; justify-content: flex-end; gap: 6px; } .sb-tools .sb-btn { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+        .sb-icon { min-width: 40px; } .sb-icon[aria-expanded="true"] { background: rgba(128,140,160,.3); }
+        .sb-group + .sb-group { margin-top: 28px; }
+        .sb-group-name { margin: 0 0 12px; font-size: 22px; font-weight: 800; line-height: 1.25; }
+        .sb-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 20px; margin: 14px 0 0; }
+        .sb-facts dt { font-size: 13px; opacity: .75; } .sb-facts dd { margin: 0; font-weight: 600; }
+        .sb-meter { display: flex; gap: 3px; height: 10px; margin-top: 16px; border-radius: 5px; overflow: hidden; } .sb-meter span { flex: 1 1 0; min-width: 6px; }
+        .sb-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; }
+        .sb-dot { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; } .sb-none { opacity: .5; }
+        .sb-sections { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; margin-top: 18px; border-bottom: 1px solid rgba(128,140,160,.3); }
+        .sb-sections .sb-tabs { gap: 20px; margin-bottom: -1px; } .sb-sections > .sb-row { padding-bottom: 12px; }
+        .sb-sections .sb-tab { min-height: 44px; padding: 8px 0; border: 0; border-bottom: 3px solid transparent; border-radius: 0; font-size: 15px; opacity: .75; }
+        .sb-sections .sb-tab[aria-pressed="true"] { background: none; border-color: #3b82f6; color: inherit; opacity: 1; }
+        .sb-pane { margin-top: 16px; } .sb-pane > .sb-form:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+        .sb-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 16px 0; } .sb-list > .sb-controls { margin-top: 0; }
+        .sb-controls .sb-input { flex: 1 1 220px; width: auto; min-width: 0; } .sb-controls .sb-tab { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+        .sb-base .sb-line > td:first-child { box-shadow: inset 4px 0 0 var(--line); padding-left: 16px; }
+        .sb-base td:nth-child(2) { overflow-wrap: anywhere; min-width: 126px; } .sb-base td:nth-child(4) { min-width: 110px; }
+        .sb-base td, .sb-base th { padding-left: 8px; padding-right: 8px; }
+        @container (min-width: 961px) { .sb-base td:nth-child(2) { min-width: 170px; } }
+        .sb-line-agreed { --line: #16a34a; } .sb-line-review { --line: #facc15; } .sb-line-rejected { --line: #dc2626; } .sb-line-pending { --line: rgba(128,140,160,.6); }
+        .sb-numbers th:not(:first-child), .sb-numbers td:not(:first-child) { text-align: center; font-variant-numeric: tabular-nums; }
+        .sb-numbers td:first-child { font-weight: 700; }
         .sb-panel-row > td { border-top: 0; background: rgba(128,140,160,.1); }
         .sb-history, .sb-members { margin: 12px 0 0; padding: 0; list-style: none; } .sb-history li { padding: 6px 0; }
         .sb-members li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid rgba(128,140,160,.25); }
         .sb-members b { flex: 1 1 160px; } .sb-members .sb-input { flex: 0 1 220px; width: auto; }
         @media (max-width: 760px) { .sb-card, form.sb-card { padding: 16px; } }
-        /* Рядом меню: кнопки строки встают столбиком, чтобы таблица поместилась */
-        @container (max-width: 900px) { .sb-tools .sb-btn { display: flex; width: 100%; margin-left: 0; } }
+        /* Рядом меню: значки встают под кнопкой, чтобы таблица поместилась */
+        @container (max-width: 960px) { .sb-tools .sb-row { flex-wrap: wrap; width: 100px; } .sb-tools .sb-btn { flex: 1 1 auto; } }
         /* Телефон: каждая строка таблицы становится карточкой */
-        @container (max-width: 680px) {
+        @container (max-width: 760px) {
             .sb-table thead { display: none; }
             .sb-table, .sb-table tbody, .sb-table tr, .sb-table td { display: block; }
             .sb-table tr { margin-bottom: 12px; border: 1px solid rgba(128,140,160,.35); border-radius: 14px; overflow: hidden; }
@@ -809,7 +940,16 @@
             .sb-table td::before { content: attr(data-label); flex: 0 0 96px; font-size: 13px; opacity: .75; }
             .sb-table td.sb-tools, .sb-table td.sb-panel { display: block; text-align: left; white-space: normal; }
             .sb-table td.sb-tools::before, .sb-table td.sb-panel::before { content: none; }
-            .sb-tools .sb-btn { display: inline-flex; width: auto; min-height: 44px; margin: 0 6px 6px 0; }
+            .sb-tools .sb-row { flex-wrap: nowrap; justify-content: flex-start; width: auto; } .sb-tools .sb-btn { flex: 0 0 auto; min-height: 44px; } .sb-icon { min-width: 48px; }
+            .sb-numbers td:not(:first-child) { text-align: left; }
+            /* Спонсор: имя и вердикт сверху, остальное под ними */
+            .sb-base .sb-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-left: 5px solid var(--line); }
+            .sb-base .sb-line > td { grid-column: 1 / -1; }
+            .sb-base .sb-line > td:first-child { grid-column: 1; padding: 12px 8px 4px 12px; box-shadow: none; font-size: 17px; }
+            .sb-base .sb-line > td:nth-child(3) { grid-column: 2; grid-row: 1; align-items: flex-start; padding: 12px 12px 4px 0; }
+            .sb-table td.sb-empty { display: none; }
+            .sb-base .sb-line > td:first-child::before, .sb-base .sb-line > td:nth-child(3)::before { content: none; }
+            .sb-base .sb-line > td.sb-tools { padding-bottom: 12px; }
         }
     `));
 
