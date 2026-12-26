@@ -82,7 +82,38 @@
         select.value = filter.direction;
         select.setAttribute('aria-label', 'Направление');
         select.addEventListener('change', () => { filter.direction = select.value; load(); });
-        return el('div', 'st-filters', periods, select);
+        return el('div', 'st-filters', periods, select, excelButton());
+    }
+
+    // Тот же Excel, что у пристава. Фильтры на него не действуют, поэтому об этом сказано рядом с кнопкой
+    function excelButton() {
+        const note = el('span', 'st-note', 'Весь клуб за всё время');
+        note.setAttribute('role', 'status');
+        const button = el('button', 'st-excel', 'Скачать таблицу баллов');
+        button.type = 'button';
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            note.classList.remove('st-minus');
+            note.textContent = 'Готовим файл…';
+            try {
+                const res = await authFetch('/api/attendance/download_all_stats_excel/');
+                if (!res.ok) throw new Error('Не удалось скачать таблицу. Попробуйте ещё раз.');
+                const link = el('a');
+                link.href = URL.createObjectURL(await res.blob());
+                link.download = `Баллы ${new Date().toLocaleDateString('sv')}.xlsx`;
+                document.body.append(link);
+                link.click();
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(link.href), 60000); // iPhone читает файл не сразу
+                note.textContent = 'Весь клуб за всё время';
+            } catch (err) {
+                note.classList.add('st-minus');
+                note.textContent = err instanceof TypeError ? 'Нет связи. Проверьте интернет.' : err.message;
+            } finally {
+                button.disabled = false;
+            }
+        });
+        return el('div', 'st-export', button, note);
     }
 
     function directionTable(directions) {
@@ -221,6 +252,10 @@
         .st-periods button { min-height: 40px; padding: 0 16px; border-radius: 10px; font-weight: 700; color: #a3adbd; }
         .st-periods [aria-pressed=true] { background: #2563eb; color: #fff; }
         .st-select { min-height: 48px; max-width: 100%; padding: 0 14px; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; background: #0f172a; color: #fff; font-size: 16px; font-weight: 600; }
+        .st-export { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+        .st-excel { min-height: 48px; padding: 0 18px; border-radius: 14px; background: #15803d; color: #fff; font-weight: 700; transition: background .2s; }
+        .st-excel:hover { background: #166534; } .st-excel:disabled { opacity: .6; }
+        @media (min-width: 1100px) { .st-export { margin-left: auto; flex-direction: row-reverse; } }
         .st-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 12px; margin-bottom: 16px; }
         .st-tile, .st-card { border: 1px solid rgba(255,255,255,.1); border-radius: 20px; background: rgba(15,23,42,.9); }
         .st-tile { padding: 14px 16px; } .st-card { margin-bottom: 16px; padding: 20px; }
