@@ -405,8 +405,10 @@ class PointsClaimTests(SponsorBaseTestCase):
     def test_no_claim_while_submission_is_closed(self):
         AppSettings.objects.filter(pk=AppSettings.get_settings().pk).update(is_points_submission_open=False)
         self.mark(self.cafe, "review")
+        self.mark(self.bank, "agreed")
         self.assertFalse(ActivitySubmission.objects.exists())
-        self.assertEqual(SponsorCheckin.objects.count(), 1)
+        self.assertEqual(SponsorCheckin.objects.count(), 2)
+        self.assertFalse(self.api(self.anna, "get", "teams/").data["points_open"])
 
     def test_curator_does_not_approve_a_grown_claim_by_old_number(self):
         self.mark(self.cafe, "review")

@@ -16,7 +16,7 @@ from projects.models import Project
 from users.models import MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
 
 from .access import Access, candidates
-from .claims import allowed_tasks, claim_points, task_data
+from .claims import allowed_tasks, claim_points, is_open, task_data
 from .excel import workbook
 from .models import EARLIEST_TIME, MiniTeamPlan, SponsorCheckin
 from .reminders import BASE_URL
@@ -79,6 +79,7 @@ class TeamViewSet(BaseViewSet):
         return Response({
             "parents": parents,
             "can_create": self.access.can_create,
+            "points_open": is_open(),
             "teams": [team_data(t, self.access, today) for t in teams_with_data(self.get_queryset())],
         })
 

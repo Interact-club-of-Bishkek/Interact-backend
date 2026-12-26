@@ -197,9 +197,15 @@
             document.dispatchEvent(new CustomEvent('sponsor-checked'));
         }));
         return el('div', 'sb-form', el('p', 'sb-label', `${sponsor.name}: что сегодня?`), choices,
-            field('Комментарий', comment),
+            field('Комментарий', comment), closedNote(team, sponsor),
             team.rights.fill ? null : el('p', 'sb-muted', 'После согласия или отказа изменить вердикт сможет только базист, мини-куратор или куратор.'),
             error, el('div', 'sb-row', save));
+    }
+
+    /** Своему спонсору без баллов: приём закрыт, хотя задания в мини-команде выбраны. */
+    function closedNote(team, sponsor) {
+        const isUnpaid = !data.points_open && sponsor.mine && !sponsor.claimed && (team.daily_task || team.agreed_task);
+        return isUnpaid ? el('p', 'sb-warn', 'Приём баллов закрыт, отметка сохранится без баллов') : null;
     }
 
     function assigneeOptions(team) {
@@ -726,7 +732,7 @@
             el('h4', 'sb-title', sponsor.name),
             el('p', '', ...contact(sponsor.contact)),
             el('p', 'sb-counts', pill(sponsor.status)),
-            sponsor.comment ? el('p', 'sb-muted', sponsor.comment) : '', state || '',
+            sponsor.comment ? el('p', 'sb-muted', sponsor.comment) : '', state || '', (!isOpen && closedNote(team, sponsor)) || '',
             el('div', 'sb-row', toggle));
         if (isOpen) card.append(checkPanel(team, sponsor));
         return card;
