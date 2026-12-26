@@ -8,12 +8,14 @@
 """
 from datetime import timedelta
 
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from points_window.services import apply_deadlines
 from users.models import ActivitySubmission, ActivityTask, AppSettings, Volunteer
 
-# По названию задание находится в справочнике. Баллы за отметку меняются там же
+from .models import SponsorCheckin
+
 TASK_TITLE = "Обзвон спонсоров"
 
 
@@ -22,21 +24,35 @@ def _is_open():
     return app_settings.is_points_submission_open
 
 
-def _task():
-    task = ActivityTask.objects.filter(title=TASK_TITLE).first()
-    return task or ActivityTask.objects.create(title=TASK_TITLE, title_en="Sponsor calls", points=1, is_flexible=True)
+def _is_calls(title):
+    title = title.lower()
+    return "обзвон" in title and "спонсор" in title
+
+
+def calls_task(command_id=None):
+    """
+    Задание клуба про обзвон спонсоров («Обзвон спонсора» и похожие) из справочника: баллы за отметку берутся из него.
+    Сначала задание этой команды, потом общее, потом любое. Если нет никакого, создаём.
+    """
+    found = [task for task in ActivityTask.objects.all() if _is_calls(task.title)]
+    if found:
+        return min(found, key=lambda task: 0 if command_id and task.command_id == command_id
+                   else 1 if task.command_id is None else 2)
+    return ActivityTask.objects.create(title=TASK_TITLE, title_en="Sponsor calls", points=1, is_flexible=True)
 
 
 def _open_claim(volunteer, team, today):
     """Непроверенная заявка этой недели, которую видит тот же куратор, или новая."""
     # Блокируем волонтёра, чтобы две отметки сразу не создали две заявки
     Volunteer.objects.select_for_update().get(pk=volunteer.pk)
-    task = _task()
+    task = calls_task(team.command_id)
     direction = team.command.direction if team.command_id else team.direction
     target = {"volunteer": volunteer, "task": task, "command": team.command, "direction": direction}
     monday = today - timedelta(days=today.weekday())
     claim = (ActivitySubmission.objects.select_for_update(of=("self",))
-             .filter(**target, status="pending", date__gte=monday).first())
+             # Отчёт, который волонтёр написал сам, не трогаем
+             .filter(Exists(SponsorCheckin.objects.filter(submission=OuterRef("pk"))),
+                     **target, status="pending", date__gte=monday).first())
     return claim or ActivitySubmission(**target, quantity=0)
 
 

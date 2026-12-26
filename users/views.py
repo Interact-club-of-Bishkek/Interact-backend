@@ -48,7 +48,6 @@ from interact.permissions import is_management, is_submission_reviewer
 from points_window.services import REVIEW_CLOSED_MSG, as_dict, review_blocked_for
 from meetings.services import held_in
 from notifications.services import notify_points_awarded
-from sponsors.claims import TASK_TITLE as SPONSOR_CALLS
 from sponsors.roles import roles_display, roles_of
 
 from projects.models import Project, TeamMember
@@ -327,9 +326,7 @@ class DiscoveryListView(APIView):
             "my_direction": VolunteerDirectionSerializer(user_directions, many=True).data,
             # В CommandSerializer убедись, что поле members добавлено!
             "my_commands": CommandSerializer(user_commands, many=True).data, 
-            "available_tasks": ActivityTaskSerializer(
-                # Заявка за обзвон спонсоров создаётся сама, вручную её не подают
-                ActivityTask.objects.exclude(title=SPONSOR_CALLS), many=True).data,
+            "available_tasks": ActivityTaskSerializer(ActivityTask.objects.all(), many=True).data,
             **as_dict(settings),
         })
 

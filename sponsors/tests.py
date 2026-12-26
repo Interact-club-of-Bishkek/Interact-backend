@@ -374,12 +374,23 @@ class PointsClaimTests(SponsorBaseTestCase):
         self.assertEqual((claim.command, claim.direction), (command, self.media))
         self.assertEqual(self.review(captain, claim, {"status": "approved"}), 200)
 
-    def test_task_is_not_offered_for_manual_reports(self):
+    def test_existing_club_task_and_its_points_are_used(self):
+        media = Command.objects.create(title="PR")
+        ActivityTask.objects.create(title="Обзвон спонсора", points=9, command=media)
+        ActivityTask.objects.create(title="Обзвон гостей", points=7)
+        task = ActivityTask.objects.create(title="ОБЗВОН СПОНСОРА", points=3)
+        manual = ActivitySubmission.objects.create(volunteer=self.anna, task=task, direction=self.sport,
+                                                   date=self.monday, description="Сама звонила")
         self.mark(self.cafe, "review")
-        client = APIClient()
-        client.force_authenticate(self.anna)
-        self.assertEqual(ActivityTask.objects.count(), 1)
-        self.assertEqual(client.get("/api/discovery/").data["available_tasks"], [])
+        self.mark(self.bank, "agreed")
+        claim = ActivitySubmission.objects.exclude(pk=manual.pk).get()
+        self.assertEqual((claim.task, claim.quantity), (task, 2))
+        self.assertEqual(ActivityTask.objects.count(), 3)
+        self.assertEqual(self.review(self.curator, claim, {"status": "approved"}), 200)
+        self.anna.refresh_from_db()
+        self.assertEqual(self.anna.point, 6)
+        manual.refresh_from_db()
+        self.assertEqual((manual.description, manual.quantity), ("Сама звонила", 1))
 
 
 class ReminderTests(SponsorBaseTestCase):
