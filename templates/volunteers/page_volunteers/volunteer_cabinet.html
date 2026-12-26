@@ -414,7 +414,6 @@
             <div id="tab-tasks" class="w-full max-w-6xl space-y-8 block animate-fade-in">
                 <button type="button" data-year-open hidden class="yr-banner"><span data-year-label></span><i class="fas fa-play" aria-hidden="true"></i></button>
                 <div data-meetings-answer></div>
-                <div data-sponsor-today></div>
                 <div class="mv-cards"><div data-challenge></div><div data-streak></div></div>
                 <div class="flex justify-between items-end mb-6 pl-2">
                     <div>
@@ -422,6 +421,8 @@
                         <h2 class="text-3xl font-black text-main tracking-tight" id="t-tasksTitle">Задания</h2>
                     </div>
                 </div>
+
+                <div data-sponsor-tasks></div>
 
                 <div class="mb-8">
                     <h3 class="text-xl font-black text-main border-b border-soft pb-3 mb-6 flex items-center gap-3" id="t-tasksActive">
@@ -601,7 +602,6 @@
     <script>
         // Уведомления мини-команд ведут на /cabinet/?tab=miniboard
         let activeTab = new URLSearchParams(location.search).get('tab') === 'miniboard' ? 'miniboard' : 'tasks';
-        window.openSponsorBase = () => switchTab('miniboard');
 
         function initTheme() {
             const savedTheme = localStorage.getItem('theme') || 'dark';
@@ -1605,7 +1605,7 @@
                             </div>
                             <div id="detail-${s.id}" class="hidden mt-5 pt-5 border-t border-soft space-y-4 animate-fade-in">
                                 ${s.task_details?.description ? `<div><p class="text-[10px] font-black text-muted uppercase tracking-widest mb-1.5">Описание задачи</p><p class="text-sm font-medium text-muted">${esc(s.task_details.description)}</p></div>` : ''}
-                                <div><p class="text-[10px] font-black text-muted uppercase tracking-widest mb-1.5">Ваш отчет</p><div class="bg-input p-4 rounded-xl border border-soft text-sm font-semibold text-main break-all shadow-inner">${esc(s.description) || '<span class="italic opacity-50">Нет комментария</span>'}</div></div>
+                                <div><p class="text-[10px] font-black text-muted uppercase tracking-widest mb-1.5">Ваш отчет</p><div class="bg-input p-4 rounded-xl border border-soft text-sm font-semibold text-main break-words whitespace-pre-line shadow-inner">${esc(s.description) || '<span class="italic opacity-50">Нет комментария</span>'}</div></div>
                             </div>
                         </div>
                     </div>`;
@@ -1702,6 +1702,14 @@
             } catch (e) { showToast(t.toastErr, "error"); } finally { btn.innerHTML = originalText; btn.disabled = false; }
         }
         
+        // Отметка по спонсору попала в заявку на баллы: обновляем историю
+        document.addEventListener('sponsor-checked', async () => {
+            const res = await authFetch('/api/activities/');
+            if (!res.ok) return;
+            appData.history = await res.json();
+            renderTables();
+            renderStats();
+        });
         init();
     </script>
 {% include "_newyear.html" %}

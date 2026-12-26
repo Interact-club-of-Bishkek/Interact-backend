@@ -15,6 +15,7 @@ from django.utils import timezone
 from directions.models import VolunteerDirection
 from notifications.services import club_members
 from projects.models import Project
+from sponsors.roles import roles_display
 from users.models import ActivitySubmission, AppSettings, Attendance
 
 PERIODS = ("30", "year", "all")
@@ -196,8 +197,8 @@ def volunteer_card(person):
         "curates": [d.name for d in person.responsible_for_directions.all()],
         "commands": [c.title for c in person.volunteer_commands.all()],
         "leads": [c.title for c in person.led_commands.all()],
-        "mini_teams": [{"title": m.miniteam.title, "role": m.get_role_display()}
-                       for m in person.miniteam_roles.select_related("miniteam")],
+        "mini_teams": [{"title": m.miniteam.title, "role": roles_display(m)}
+                       for m in person.miniteam_roles.select_related("miniteam").prefetch_related("extra_roles")],
         "attendance": _attendance(person.attendance_records.values_list("status", flat=True)),
         "months": _by_month(reports, _last_months()),
         "recent": [{

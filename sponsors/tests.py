@@ -15,7 +15,7 @@ from notifications.models import Notification
 from projects.models import Project
 from sponsors.models import MiniTeamPlan, SponsorCheckin
 from sponsors.reminders import send_due_reminders
-from users.models import MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
+from users.models import ActivitySubmission, ActivityTask, AppSettings, MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
 
 API = "/api/miniteams/"
 
@@ -63,7 +63,7 @@ class SponsorBaseTestCase(TestCase):
                 "project_name": "Турнир по футболу", **extra}
         team = MiniTeam.objects.get(pk=self.api(self.curator, "post", "teams/", body, 201).data["id"])
         for person, role in ((self.basist, "basist"), (self.anna, "member")):
-            self.api(self.leader, "post", f"teams/{team.pk}/members/", {"volunteer": person.pk, "role": role})
+            self.api(self.leader, "post", f"teams/{team.pk}/members/", {"volunteer": person.pk, "roles": [role]})
         return team
 
     def new_sponsor(self, team, volunteer=None, name="Кофейня", **extra):
@@ -111,13 +111,50 @@ class TeamTests(SponsorBaseTestCase):
     def test_mini_curator_cannot_change_mini_curators_or_project(self):
         team = self.new_team()
         self.api(self.leader, "post", f"teams/{team.pk}/members/",
-                 {"volunteer": self.anna.pk, "role": "mini_curator"}, 403)
+                 {"volunteer": self.anna.pk, "roles": ["mini_curator"]}, 403)
         self.api(self.leader, "post", f"teams/{team.pk}/remove-member/", {"volunteer": self.leader.pk}, 403)
         self.api(self.leader, "patch", f"teams/{team.pk}/", {"title": "Другое"}, 403)
         self.api(self.leader, "delete", f"teams/{team.pk}/", status=403)
         self.api(self.other_curator, "delete", f"teams/{team.pk}/", status=404)
         self.api(self.curator, "delete", f"teams/{team.pk}/", status=204)
         self.assertEqual(Project.objects.count(), 1)  # черновик проекта остаётся
+
+    def test_several_positions(self):
+        team = self.new_team()
+        path = f"teams/{team.pk}/members/"
+        self.api(self.leader, "post", path, {"volunteer": self.basist.pk, "roles": ["member", "basist"]})
+        members = {m["name"]: m["roles"] for m in self.team_data(self.curator, team)["members"]}
+        self.assertEqual(members, {"Leader": ["mini_curator"], "Basist": ["basist", "member"], "Anna": ["member"]})
+        # Заполняет базу как базист и отмечается как обзвонщик
+        sponsor = self.new_sponsor(team, self.basist)
+        self.api(self.basist, "post", f"sponsors/{sponsor.pk}/check/", {"status": "review"})
+        rows = self.team_data(self.curator, team)["report"]["volunteers"]
+        self.assertEqual({r["name"]: r["review"] for r in rows}, {"Basist": 1, "Anna": 0})
+        # Главная должность не важна: права даёт любая
+        self.api(self.curator, "post", path, {"volunteer": self.anna.pk, "roles": ["mini_curator", "basist"]})
+        self.api(self.anna, "patch", f"teams/{team.pk}/", {"deadline": "18:00"})
+        self.assertEqual(Notification.objects.filter(volunteer=self.anna, title__startswith="Дедлайн").count(), 1)
+        # Должность снимается вместе с правами
+        self.api(self.leader, "post", path, {"volunteer": self.basist.pk, "roles": ["member"]})
+        self.api(self.basist, "post", f"teams/{team.pk}/sponsors/", {"sponsor_name": "x", "contact_info": "@x"}, 403)
+        self.api(self.leader, "post", path, {"volunteer": self.basist.pk, "roles": []}, 400)
+        self.api(self.leader, "post", path, {"volunteer": self.basist.pk, "roles": ["boss"]}, 400)
+
+    def test_mini_curator_takes_other_positions_but_keeps_the_main_one(self):
+        team = self.new_team()
+        path = f"teams/{team.pk}/members/"
+        self.api(self.leader, "post", path, {"volunteer": self.leader.pk, "roles": ["mini_curator", "member"]})
+        self.api(self.leader, "post", path, {"volunteer": self.leader.pk, "roles": ["member"]}, 403)
+        self.api(self.curator, "post", path, {"volunteer": self.leader.pk, "roles": ["member"]})
+        self.api(self.leader, "patch", f"teams/{team.pk}/", {"deadline": "18:00"}, 403)
+
+    def test_profile_shows_all_positions(self):
+        team = self.new_team()
+        self.api(self.leader, "post", f"teams/{team.pk}/members/",
+                 {"volunteer": self.basist.pk, "roles": ["member", "basist"]})
+        client = APIClient()
+        client.force_authenticate(self.basist)
+        self.assertIn("(Волонтер (обзвонщик), Базист)", client.get("/api/profile/").data["role_display"])
 
     def test_removed_member_releases_open_sponsors(self):
         team = self.new_team()
@@ -256,6 +293,104 @@ class DailyMarksTests(SponsorBaseTestCase):
         self.assertEqual(self.anna_report(), (False, 0))
         self.api(self.leader, "patch", f"teams/{self.team.pk}/", {"deadline": "18:00"})
         self.assertEqual(self.anna_report(), (True, 0))
+
+
+class PointsClaimTests(SponsorBaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.monday = self.today + timedelta(days=7 - self.today.weekday())
+        self.team = self.new_team()
+        self.cafe = self.new_sponsor(self.team, self.anna)
+        self.bank = self.new_sponsor(self.team, self.anna, "Банк")
+
+    def mark(self, sponsor, status, day=0, user=None, comment=""):
+        with self.at(self.monday + timedelta(days=day)):
+            return self.api(user or self.anna, "post", f"sponsors/{sponsor.pk}/check/",
+                            {"status": status, "comment": comment}).data
+
+    def review(self, user, claim, body):
+        client = APIClient()
+        client.force_authenticate(user)
+        return client.patch(f"/api/curator/submissions/{claim.pk}/", body, format="json").status_code
+
+    def test_marks_of_a_week_make_one_claim(self):
+        self.mark(self.cafe, "review", 0, comment="Перезвонить")
+        self.mark(self.bank, "rejected", 0)
+        data = self.mark(self.cafe, "agreed", 1, comment="Дадут\nчай")
+        claim = ActivitySubmission.objects.get()
+        self.assertEqual((claim.volunteer, claim.direction, claim.status, claim.quantity, claim.points_awarded),
+                         (self.anna, self.sport, "pending", 3, None))
+        first, second = f"{self.monday:%d.%m}", f"{self.monday + timedelta(days=1):%d.%m}"
+        self.assertEqual(claim.description.splitlines(), [
+            f"• Кофейня (Обзвон): Согласие. Дадут чай. Отметки: {first}, {second}",
+            f"• Банк (Обзвон): Отказ. Отметки: {first}"])
+        self.assertIn(True, [s["claimed"] for s in data["sponsors"]])
+
+    def test_second_mark_of_the_day_is_not_paid_twice(self):
+        self.mark(self.cafe, "review")
+        self.mark(self.cafe, "agreed")
+        self.assertEqual(ActivitySubmission.objects.get().quantity, 1)
+        self.assertIn("Согласие", ActivitySubmission.objects.get().description)
+        self.mark(self.cafe, "pending")  # «Ожидает внимания»: звонка не было
+        self.assertFalse(ActivitySubmission.objects.exists())
+
+    def test_new_claim_after_review_and_next_week(self):
+        self.mark(self.cafe, "review", 0)
+        claim = ActivitySubmission.objects.get()
+        self.assertEqual(self.review(self.curator, claim, {"status": "approved"}), 200)
+        self.anna.refresh_from_db()
+        self.assertEqual(self.anna.point, 1)
+        self.mark(self.cafe, "agreed", 0)  # тот же день уже оплачен
+        self.assertEqual(ActivitySubmission.objects.count(), 1)
+        self.mark(self.bank, "review", 1)
+        self.mark(self.bank, "review", 7)
+        self.assertEqual(ActivitySubmission.objects.filter(status="pending", quantity=1).count(), 2)
+
+    def test_only_responsible_volunteer_gets_points(self):
+        self.mark(self.cafe, "review", user=self.basist)
+        self.assertFalse(ActivitySubmission.objects.exists())
+
+    def test_no_claim_while_submission_is_closed(self):
+        AppSettings.objects.filter(pk=AppSettings.get_settings().pk).update(is_points_submission_open=False)
+        self.mark(self.cafe, "review")
+        self.assertFalse(ActivitySubmission.objects.exists())
+        self.assertEqual(SponsorCheckin.objects.count(), 1)
+
+    def test_curator_does_not_approve_a_grown_claim_by_old_number(self):
+        self.mark(self.cafe, "review")
+        self.mark(self.bank, "review")
+        claim = ActivitySubmission.objects.get()
+        self.assertEqual(self.review(self.curator, claim, {"status": "approved", "points_awarded": 1,
+                                                           "seen_quantity": 1}), 409)
+        self.assertEqual(self.review(self.curator, claim, {"status": "approved", "points_awarded": 2,
+                                                           "seen_quantity": 2}), 200)
+
+    def test_command_claim_goes_to_its_leader(self):
+        captain = self.person("captain")
+        command = Command.objects.create(title="PR", leader=captain, direction=self.media)
+        MiniTeam.objects.filter(pk=self.team.pk).update(command=command, direction=None)
+        self.mark(self.cafe, "review")
+        claim = ActivitySubmission.objects.get()
+        self.assertEqual((claim.command, claim.direction), (command, self.media))
+        self.assertEqual(self.review(captain, claim, {"status": "approved"}), 200)
+
+    def test_existing_club_task_and_its_points_are_used(self):
+        media = Command.objects.create(title="PR")
+        ActivityTask.objects.create(title="Обзвон спонсора", points=9, command=media)
+        ActivityTask.objects.create(title="Обзвон гостей", points=7)
+        task = ActivityTask.objects.create(title="ОБЗВОН СПОНСОРА", points=3)
+        manual = ActivitySubmission.objects.create(volunteer=self.anna, task=task, direction=self.sport,
+                                                   date=self.monday, description="Сама звонила")
+        self.mark(self.cafe, "review")
+        self.mark(self.bank, "agreed")
+        claim = ActivitySubmission.objects.exclude(pk=manual.pk).get()
+        self.assertEqual((claim.task, claim.quantity), (task, 2))
+        self.assertEqual(ActivityTask.objects.count(), 3)
+        self.assertEqual(self.review(self.curator, claim, {"status": "approved"}), 200)
+        self.anna.refresh_from_db()
+        self.assertEqual(self.anna.point, 6)
+        manual.refresh_from_db()
+        self.assertEqual((manual.description, manual.quantity), ("Сама звонила", 1))
 
 
 class ReminderTests(SponsorBaseTestCase):

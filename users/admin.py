@@ -1,5 +1,6 @@
 from logs.audit import audited_update
 from notifications.services import notify_points_awarded
+from sponsors.models import ExtraRole
 from django.db.models import Q, TextField
 from django.db.models.functions import Cast
 from django.contrib import admin, messages
@@ -620,12 +621,18 @@ class MiniTeamAdmin(admin.ModelAdmin):
     get_parent_group.short_description = "Привязка"
 
 
+class ExtraRoleInline(admin.TabularInline):
+    model = ExtraRole
+    extra = 1
+
+
 @admin.register(MiniTeamMembership)
 class MiniTeamMembershipAdmin(admin.ModelAdmin):
     list_display = ('miniteam', 'volunteer', 'role', 'assigned_by')
     list_filter = ('role', 'miniteam')
     search_fields = ('volunteer__name', 'volunteer__login', 'miniteam__title')
     raw_id_fields = ('volunteer', 'miniteam', 'assigned_by')
+    inlines = [ExtraRoleInline]
 
 
 @admin.register(SponsorTask)

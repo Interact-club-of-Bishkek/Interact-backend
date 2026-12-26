@@ -8,6 +8,8 @@ from directions.models import VolunteerDirection
 from interact.permissions import is_management
 from users.models import MiniTeam, MiniTeamMembership, Volunteer
 
+from .roles import roles_of
+
 
 class Access:
     """
@@ -26,7 +28,9 @@ class Access:
 
     @cached_property
     def _roles(self):
-        return dict(MiniTeamMembership.objects.filter(volunteer=self.user).values_list("miniteam_id", "role"))
+        """{id мини-команды: должности в ней}"""
+        own = MiniTeamMembership.objects.filter(volunteer=self.user).prefetch_related("extra_roles")
+        return {m.miniteam_id: roles_of(m) for m in own}
 
     @cached_property
     def directions(self):
@@ -59,10 +63,10 @@ class Access:
                 or team.command_id in self._command_ids)
 
     def lead(self, team):
-        return self.manage(team) or self._roles.get(team.pk) == "mini_curator"
+        return self.manage(team) or "mini_curator" in self._roles.get(team.pk, ())
 
     def fill(self, team):
-        return self.lead(team) or self.is_basist or self._roles.get(team.pk) == "basist"
+        return self.lead(team) or self.is_basist or "basist" in self._roles.get(team.pk, ())
 
     def teams(self):
         found = MiniTeam.objects.all()

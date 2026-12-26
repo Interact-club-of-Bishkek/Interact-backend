@@ -3,6 +3,7 @@ from rest_framework import serializers
 from projects.models import Project
 from users.models import SponsorTask
 
+from .roles import ORDER, roles_display, roles_of
 from .services import needs_checkin, parent_of, person_name, plan_of, report
 
 
@@ -60,11 +61,10 @@ def team_data(team, access, today):
         "project": project and {"id": project.pk, "name": project.name, "is_published": project.is_published},
         "deadline": f"{plan.deadline:%H:%M}" if plan and plan.deadline else None,
         "rights": {"manage": access.manage(team), "lead": access.lead(team), "fill": fill},
-        "members": [{"id": m.volunteer_id, "name": person_name(m.volunteer), "role": m.role,
-                     "role_display": m.get_role_display()}
+        "members": [{"id": m.volunteer_id, "name": person_name(m.volunteer), "roles": roles_of(m),
+                     "role_display": roles_display(m)}
                     for m in sorted(team.memberships.all(),
-                                    key=lambda m: (m.role != "mini_curator", m.role != "basist",
-                                                   person_name(m.volunteer)))],
+                                    key=lambda m: (ORDER.index(roles_of(m)[0]), person_name(m.volunteer)))],
         "sponsors": [sponsor_data(s, plan, today, can_check=fill or s.assigned_volunteer_id == user_id,
                                   mine=s.assigned_volunteer_id == user_id)
                      for s in sorted(team.sponsors.all(), key=lambda s: (s.created_at, s.pk))],
@@ -83,6 +83,7 @@ def sponsor_data(sponsor, plan, today, can_check, mine):
         "volunteer": sponsor.assigned_volunteer_id and {"id": sponsor.assigned_volunteer_id,
                                                         "name": person_name(sponsor.assigned_volunteer)},
         "last_checkin": last and last.date,
+        "claimed": bool(last and last.date == today and last.submission_id),
         "needs_checkin": needs_checkin(sponsor, plan, today),
         "can_check": can_check,
         "mine": mine,
