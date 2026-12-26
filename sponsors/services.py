@@ -37,7 +37,7 @@ def track_sponsor(sender, instance, created, raw=False, **kwargs):
 
 def teams_with_data(teams):
     """Мини-команды со всем, что нужно таблице и отчёту, без запросов в цикле."""
-    return (teams.select_related("direction", "command", "plan__project")
+    return (teams.select_related("direction", "command", "plan__project", "plan__daily_task", "plan__agreed_task")
             .prefetch_related("memberships__volunteer", "memberships__extra_roles", "sponsors__assigned_volunteer",
                               "sponsors__checkins", "sponsors__tracking")
             .order_by("title", "pk"))

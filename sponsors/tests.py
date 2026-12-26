@@ -302,6 +302,13 @@ class PointsClaimTests(SponsorBaseTestCase):
         self.team = self.new_team()
         self.cafe = self.new_sponsor(self.team, self.anna)
         self.bank = self.new_sponsor(self.team, self.anna, "Банк")
+        self.daily = ActivityTask.objects.create(title="Обновление", points=1)
+        self.agreed = ActivityTask.objects.create(title="Согласие", points=5)
+        self.choose(self.daily, self.agreed)
+
+    def choose(self, daily, agreed, user=None, status=200):
+        return self.api(user or self.leader, "patch", f"teams/{self.team.pk}/",
+                        {"daily_task": daily and daily.pk, "agreed_task": agreed and agreed.pk}, status)
 
     def mark(self, sponsor, status, day=0, user=None, comment=""):
         with self.at(self.monday + timedelta(days=day)):
@@ -317,21 +324,66 @@ class PointsClaimTests(SponsorBaseTestCase):
         self.mark(self.cafe, "review", 0, comment="Перезвонить")
         self.mark(self.bank, "rejected", 0)
         data = self.mark(self.cafe, "agreed", 1, comment="Дадут\nчай")
-        claim = ActivitySubmission.objects.get()
+        claim = ActivitySubmission.objects.get(task=self.daily)
         self.assertEqual((claim.volunteer, claim.direction, claim.status, claim.quantity, claim.points_awarded),
-                         (self.anna, self.sport, "pending", 3, None))
+                         (self.anna, self.sport, "pending", 3, 3))
         first, second = f"{self.monday:%d.%m}", f"{self.monday + timedelta(days=1):%d.%m}"
         self.assertEqual(claim.description.splitlines(), [
             f"• Кофейня (Обзвон): Согласие. Дадут чай. Отметки: {first}, {second}",
             f"• Банк (Обзвон): Отказ. Отметки: {first}"])
         self.assertIn(True, [s["claimed"] for s in data["sponsors"]])
+        bonus = ActivitySubmission.objects.get(task=self.agreed)
+        self.assertEqual((bonus.quantity, bonus.points_awarded), (1, 5))
+        self.assertEqual(bonus.description, f"• Кофейня (Обзвон): Согласие. Дадут чай. Отметки: {second}")
 
     def test_second_mark_of_the_day_is_not_paid_twice(self):
         self.mark(self.cafe, "review")
-        self.mark(self.cafe, "agreed")
+        self.mark(self.cafe, "review")
         self.assertEqual(ActivitySubmission.objects.get().quantity, 1)
-        self.assertIn("Согласие", ActivitySubmission.objects.get().description)
         self.mark(self.cafe, "pending")  # «Ожидает внимания»: звонка не было
+        self.assertFalse(ActivitySubmission.objects.exists())
+
+    def test_verdict_closes_the_sponsor_for_the_volunteer(self):
+        for sponsor, verdict in ((self.cafe, "agreed"), (self.bank, "rejected")):
+            self.mark(sponsor, verdict)
+            self.assertFalse(next(s for s in self.team_data(self.anna, self.team)["sponsors"]
+                                  if s["id"] == sponsor.pk)["can_check"])
+            for day in (0, 1):
+                with self.at(self.monday + timedelta(days=day)):
+                    self.api(self.anna, "post", f"sponsors/{sponsor.pk}/check/", {"status": "review"}, 403)
+
+    def test_corrected_verdict_changes_claims_and_consent_is_paid_once(self):
+        self.mark(self.cafe, "agreed")
+        self.mark(self.cafe, "review", user=self.basist)
+        self.assertFalse(ActivitySubmission.objects.filter(task=self.agreed).exists())
+        self.assertIn("На рассмотрении", ActivitySubmission.objects.get(task=self.daily).description)
+        self.mark(self.cafe, "agreed", 1)
+        self.mark(self.cafe, "review", 2, user=self.basist)
+        self.mark(self.cafe, "agreed", 3)
+        self.assertEqual(ActivitySubmission.objects.get(task=self.agreed).quantity, 1)
+        # Базист сам себе обзвонщик: правка готового вердикта не считается новым обновлением
+        self.api(self.basist, "patch", f"sponsors/{self.bank.pk}/", {"assigned_volunteer": self.basist.pk})
+        for day in range(3):
+            self.mark(self.bank, "agreed", day, user=self.basist)
+        self.assertEqual({(s.task, s.quantity) for s in ActivitySubmission.objects.filter(volunteer=self.basist)},
+                         {(self.daily, 1), (self.agreed, 1)})
+
+    def test_mini_curator_chooses_tasks(self):
+        other = Command.objects.create(title="Чужая", direction=self.media)
+        foreign = ActivityTask.objects.create(title="Чужое", command=other)
+        fine = ActivityTask.objects.create(title="⚠️ Штраф / Списание баллов", is_flexible=True)
+        titles = [t["title"] for t in self.api(self.leader, "get", f"teams/{self.team.pk}/tasks/").data]
+        self.assertEqual(sorted(titles), ["Обновление", "Согласие"])
+        self.choose(foreign, None, status=400)
+        self.choose(None, fine, status=400)
+        self.choose(None, None, user=self.anna, status=403)
+        self.choose(None, None, user=self.basist, status=403)
+        self.api(self.anna, "get", f"teams/{self.team.pk}/tasks/", status=403)
+        self.assertEqual(self.choose(self.agreed, None).data["daily_task"]["title"], "Согласие")
+
+    def test_no_claims_without_chosen_tasks(self):
+        self.choose(None, None)
+        self.mark(self.cafe, "agreed")
         self.assertFalse(ActivitySubmission.objects.exists())
 
     def test_new_claim_after_review_and_next_week(self):
@@ -340,7 +392,7 @@ class PointsClaimTests(SponsorBaseTestCase):
         self.assertEqual(self.review(self.curator, claim, {"status": "approved"}), 200)
         self.anna.refresh_from_db()
         self.assertEqual(self.anna.point, 1)
-        self.mark(self.cafe, "agreed", 0)  # тот же день уже оплачен
+        self.mark(self.cafe, "review", 0)  # тот же день уже оплачен
         self.assertEqual(ActivitySubmission.objects.count(), 1)
         self.mark(self.bank, "review", 1)
         self.mark(self.bank, "review", 7)
@@ -374,21 +426,23 @@ class PointsClaimTests(SponsorBaseTestCase):
         self.assertEqual((claim.command, claim.direction), (command, self.media))
         self.assertEqual(self.review(captain, claim, {"status": "approved"}), 200)
 
-    def test_existing_club_task_and_its_points_are_used(self):
-        media = Command.objects.create(title="PR")
-        ActivityTask.objects.create(title="Обзвон спонсора", points=9, command=media)
-        ActivityTask.objects.create(title="Обзвон гостей", points=7)
-        task = ActivityTask.objects.create(title="ОБЗВОН СПОНСОРА", points=3)
-        manual = ActivitySubmission.objects.create(volunteer=self.anna, task=task, direction=self.sport,
+    def test_number_in_the_task_title_is_how_many_marks_its_points_cost(self):
+        self.choose(ActivityTask.objects.create(title="Обзвон более 3 спонсоров", points=1), None)
+        points = []
+        for day in range(5):
+            self.mark(self.cafe, "review", day)
+            points.append(str(ActivitySubmission.objects.get().points_awarded))
+        self.assertEqual(points, ["0.3", "0.7", "1.0", "1.3", "1.7"])
+        self.assertEqual(self.review(self.curator, ActivitySubmission.objects.get(), {"status": "approved"}), 200)
+        self.anna.refresh_from_db()
+        self.assertEqual(str(self.anna.point), "1.7")
+
+    def test_report_written_by_hand_stays_separate(self):
+        manual = ActivitySubmission.objects.create(volunteer=self.anna, task=self.daily, direction=self.sport,
                                                    date=self.monday, description="Сама звонила")
         self.mark(self.cafe, "review")
-        self.mark(self.bank, "agreed")
-        claim = ActivitySubmission.objects.exclude(pk=manual.pk).get()
-        self.assertEqual((claim.task, claim.quantity), (task, 2))
-        self.assertEqual(ActivityTask.objects.count(), 3)
-        self.assertEqual(self.review(self.curator, claim, {"status": "approved"}), 200)
-        self.anna.refresh_from_db()
-        self.assertEqual(self.anna.point, 6)
+        self.mark(self.bank, "review")
+        self.assertEqual(ActivitySubmission.objects.exclude(pk=manual.pk).get().quantity, 2)
         manual.refresh_from_db()
         self.assertEqual((manual.description, manual.quantity), ("Сама звонила", 1))
 
@@ -435,7 +489,7 @@ class ReminderTests(SponsorBaseTestCase):
 
     def test_reminders_stop_after_verdict(self):
         for verdict in ("agreed", "rejected"):
-            self.mark("review", 1)
+            SponsorTask.objects.update(status="review")
             self.assertEqual(len(self.remind(30, 17)), 1)
             MiniTeamPlan.objects.update(reminded_on=None)
             self.mark(verdict, 31)
