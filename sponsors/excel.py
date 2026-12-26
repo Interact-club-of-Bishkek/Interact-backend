@@ -9,6 +9,8 @@ from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+from interact.excel import safe_text, sheet_name
+
 from .roles import roles_of
 from .services import parent_of, person_name, plan_of, report
 
@@ -39,9 +41,7 @@ def _write(sheet, row, values, *, font=None, fill=None, border=BOX, center=()):
     for column, value in enumerate(values, 1):
         cell = sheet.cell(row, column)
         if isinstance(value, str):
-            # Excel не принимает управляющие символы, а текст с «=» в начале считает формулой
-            cell.value = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", value)
-            cell.data_type = "s"
+            safe_text(cell, value)
         else:
             cell.value = value
         cell.alignment = (Alignment(wrap_text=True, vertical="center", horizontal="center") if column in center
@@ -90,17 +90,6 @@ def _link(text):
     if re.fullmatch(r"\+?[\d\s()-]{9,20}", text):
         return "tel:" + re.sub(r"[^\d+]", "", text)
     return None
-
-
-def _sheet_name(name, taken):
-    """Имя вкладки: до 31 символа, без запрещённых знаков и повторов."""
-    base = re.sub(r"[\[\]:*?/\\\x00-\x1f]", " ", name).strip(" '") or "Без названия"
-    result, number = base[:31], 2
-    while result.lower() in taken:
-        suffix = f" ({number})"
-        result, number = base[:31 - len(suffix)] + suffix, number + 1
-    taken.add(result.lower())
-    return result
 
 
 def _team_block(sheet, row, team, today):
@@ -179,14 +168,14 @@ def workbook(teams):
     book = Workbook()
     summary = book.active
     taken = set()
-    summary.title = _sheet_name("Отчёт", taken)
+    summary.title = sheet_name("Отчёт", taken)
     _summary(summary, teams, today, subtitle)
 
     groups = {}
     for team in teams:
         groups.setdefault(parent_of(team), []).append(team)
     for (_, name), own in sorted(groups.items(), key=lambda item: item[0][1]):
-        sheet = book.create_sheet(_sheet_name(name, taken))
+        sheet = book.create_sheet(sheet_name(name, taken))
         _title(sheet, name, subtitle, len(HEADER))
         sheet.freeze_panes = "A3"
         row = 4

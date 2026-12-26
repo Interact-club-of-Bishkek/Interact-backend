@@ -16,12 +16,8 @@ from django.conf import settings
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.views.generic import TemplateView
-from django.db.models import Sum, Value, Q, DecimalField, Count, F, Prefetch
+from django.db.models import Sum, Value, Q, DecimalField, Count, F
 from django.db.models.functions import Coalesce
-
-from openpyxl import Workbook
-from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
-from openpyxl.utils import get_column_letter
 
 from rest_framework import viewsets, permissions
 from rest_framework.views import APIView
@@ -54,6 +50,7 @@ from projects.models import Project, TeamMember
 from directions.models import VolunteerDirection
 from commands.models import Command
 from .models import recalc_points_for
+from .points_excel import points_workbook
 from .models import (
     approved_points_subquery,
     AppSettings, Attendance, Recruitment, RecruitmentApplication, RecruitmentAttachment, RecruitmentQuestion, Volunteer, ActivityTask, ActivitySubmission, YellowCard, ChatSession, ChatMessage, 
@@ -832,7 +829,8 @@ class AttendanceViewSet(viewsets.ViewSet):
         for current_dir in directions:
             vols = Volunteer.objects.filter(
                 direction=current_dir, 
-                role='volunteer'
+                role='volunteer',
+                is_active=True
             ).annotate(
                 total_score=Coalesce(
                     Sum(
@@ -895,170 +893,7 @@ class AttendanceViewSet(viewsets.ViewSet):
     
     @action(detail=False, methods=['get'])
     def download_all_stats_excel(self, request):
-        wb = Workbook()
-        wb.remove(wb.active) 
-
-        directions = VolunteerDirection.objects.all()
-
-        DIR_COLORS = {
-            'СС':   {'tab': '0070C0', 'main': 'C9DAF8', 'light': 'E8F0FE'},
-            'ЭКО':  {'tab': '00B050', 'main': 'D9EAD3', 'light': 'F0F4EC'},
-            'ОНКО': {'tab': '7030A0', 'main': 'E4DFEC', 'light': 'F3F0F5'},
-            'ЛОВЗ': {'tab': 'FFC000', 'main': 'FFF2CC', 'light': 'FFF9E6'},
-            'КЦ':   {'tab': 'FF0000', 'main': 'FADAD8', 'light': 'FDEDED'},
-            'МС':   {'tab': 'E26B0A', 'main': 'FCE4D6', 'light': 'FEF0E6'},
-            'ДП':   {'tab': '31869B', 'main': 'D0E0E3', 'light': 'E9F1F2'},
-            'ДД':   {'tab': '1F497D', 'main': 'CFE2F3', 'light': 'EBF1F7'},
-        }
-
-        thin_side = Side(style='thin')
-        medium_side = Side(style='medium')
-        
-        thin_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
-        box_left_border = Border(left=medium_side, top=medium_side, bottom=medium_side, right=thin_side)
-        box_right_border = Border(right=medium_side, top=medium_side, bottom=medium_side, left=thin_side)
-
-        bold_font = Font(bold=True)
-        center_aligned = Alignment(horizontal="center", vertical="center")
-        left_aligned = Alignment(horizontal="left", vertical="center")
-
-        def get_category(sub):
-            if hasattr(sub, 'task') and sub.task:
-                if hasattr(sub.task, 'command') and sub.task.command:
-                    return getattr(sub.task.command, 'name', getattr(sub.task.command, 'title', 'Команда'))
-            return "Общие задания"
-
-        for current_dir in directions:
-            vols = Volunteer.objects.filter(
-                direction=current_dir, role='volunteer'
-            ).annotate(
-                total_score=Coalesce(
-                    Sum(
-                        Coalesce('submissions__points_awarded', F('submissions__task__points') * F('submissions__quantity'), output_field=DecimalField()), 
-                        filter=Q(submissions__status='approved')
-                    ), Value(0), output_field=DecimalField()
-                )
-            ).prefetch_related(
-                Prefetch('submissions', queryset=ActivitySubmission.objects.filter(status='approved').select_related('task').order_by('created_at'))
-            ).order_by('name')
-
-            if not vols.exists():
-                continue
-
-            sheet_title = str(current_dir.name)[:31]
-            ws = wb.create_sheet(title=sheet_title)
-
-            dir_name_upper = current_dir.name.upper()
-            tab_color = "A6A6A6"  
-            main_color = "D9D9D9" 
-            light_color = "F2F2F2"
-            
-            for key, colors_data in DIR_COLORS.items():
-                if key in dir_name_upper:
-                    tab_color = colors_data['tab']
-                    main_color = colors_data['main']
-                    light_color = colors_data['light']
-                    break
-            
-            main_fill = PatternFill(start_color=main_color, end_color=main_color, fill_type="solid")
-            light_fill = PatternFill(start_color=light_color, end_color=light_color, fill_type="solid")
-            ws.sheet_properties.tabColor = tab_color
-
-            start_row = 2
-
-            ws.column_dimensions['A'].width = 35
-            ws.column_dimensions['B'].width = 12
-            ws.column_dimensions['C'].width = 3 
-            ws.row_dimensions[start_row].height = 25
-
-            ws.merge_cells(start_row=start_row, start_column=1, end_row=start_row, end_column=2)
-            c_dir = ws.cell(row=start_row, column=1, value=current_dir.name.upper())
-            c_dir.fill, c_dir.font, c_dir.alignment = main_fill, bold_font, center_aligned
-            ws.cell(row=start_row, column=1).border = box_left_border
-            ws.cell(row=start_row, column=2).border = box_right_border
-
-            for idx_v, vol in enumerate(vols):
-                row_idx = start_row + 1 + idx_v
-                
-                c_vname = ws.cell(row=row_idx, column=1, value=vol.name or vol.login)
-                c_vname.fill, c_vname.alignment, c_vname.border = light_fill, left_aligned, thin_border
-                
-                c_vscore = ws.cell(row=row_idx, column=2, value=round(float(vol.total_score), 2))
-                c_vscore.fill, c_vscore.alignment, c_vscore.border, c_vscore.font = main_fill, center_aligned, thin_border, bold_font
-
-            total_dir_score = sum(float(v.total_score) for v in vols)
-            avg_dir_score = round(total_dir_score / len(vols), 2) if len(vols) > 0 else 0
-            
-            avg_row_idx = start_row + 1 + len(vols)
-            c_avg_lbl = ws.cell(row=avg_row_idx, column=1, value="Среднее арифметическое баллов")
-            c_avg_lbl.fill, c_avg_lbl.font, c_avg_lbl.alignment, c_avg_lbl.border = light_fill, bold_font, left_aligned, box_left_border
-            
-            c_avg_val = ws.cell(row=avg_row_idx, column=2, value=avg_dir_score)
-            c_avg_val.fill, c_avg_val.font, c_avg_val.alignment, c_avg_val.border = main_fill, bold_font, center_aligned, box_right_border
-
-            task_start_col = 8 
-
-            for i, vol in enumerate(vols):
-                v_col = task_start_col + (i * 3) 
-                
-                ws.column_dimensions[get_column_letter(v_col)].width = 42
-                ws.column_dimensions[get_column_letter(v_col+1)].width = 9
-                ws.column_dimensions[get_column_letter(v_col+2)].width = 3 
-
-                ws.merge_cells(start_row=start_row, start_column=v_col, end_row=start_row, end_column=v_col+1)
-                
-                cell_left = ws.cell(row=start_row, column=v_col, value=vol.name or vol.login)
-                cell_left.fill, cell_left.font, cell_left.alignment = main_fill, bold_font, center_aligned
-                cell_left.border = box_left_border 
-                ws.cell(row=start_row, column=v_col+1).border = box_right_border 
-                ws.cell(row=start_row, column=v_col+1).fill = main_fill 
-
-                task_row_idx = start_row + 1
-                approved_subs = vol.submissions.all()
-                
-                subs_by_cat = {}
-                for sub in approved_subs:
-                    cat = get_category(sub)
-                    if cat not in subs_by_cat:
-                        subs_by_cat[cat] = []
-                    subs_by_cat[cat].append(sub)
-                
-                sorted_cats = sorted(subs_by_cat.keys(), key=lambda x: (x == "Общие задания", x))
-                
-                for cat in sorted_cats:
-                    ws.merge_cells(start_row=task_row_idx, start_column=v_col, end_row=task_row_idx, end_column=v_col+1)
-                    c_cat = ws.cell(row=task_row_idx, column=v_col, value=str(cat).upper())
-                    c_cat.fill, c_cat.font, c_cat.alignment, c_cat.border = main_fill, bold_font, center_aligned, thin_border
-                    ws.cell(row=task_row_idx, column=v_col+1).border = thin_border
-                    ws.cell(row=task_row_idx, column=v_col+1).fill = main_fill
-                    task_row_idx += 1
-                    
-                    for sub in subs_by_cat[cat]:
-                        task_title = sub.task.title if sub.task else "Без названия"
-                        qty = getattr(sub, 'quantity', 1)
-                        points = float(sub.points_awarded) if sub.points_awarded is not None else (float(sub.task.points) * qty if sub.task else 0.0)
-                        
-                        c_task = ws.cell(row=task_row_idx, column=v_col, value=task_title)
-                        c_task.border, c_task.alignment, c_task.fill = thin_border, left_aligned, light_fill
-                        
-                        c_pts = ws.cell(row=task_row_idx, column=v_col+1, value=round(points, 2))
-                        c_pts.alignment, c_pts.border, c_pts.fill = center_aligned, thin_border, main_fill
-                        
-                        task_row_idx += 1
-                
-                c_blank = ws.cell(row=task_row_idx, column=v_col, value="")
-                c_blank.border, c_blank.fill = box_left_border, main_fill
-                
-                c_sum = ws.cell(row=task_row_idx, column=v_col+1, value=round(float(vol.total_score), 2))
-                c_sum.border, c_sum.font, c_sum.alignment, c_sum.fill = box_right_border, bold_font, center_aligned, main_fill
-
-        if not wb.sheetnames:
-            wb.create_sheet(title="Пусто")
-
-        buffer = io.BytesIO()
-        wb.save(buffer)
-        buffer.seek(0)
-        return FileResponse(buffer, as_attachment=True, filename="Activity_Stats.xlsx", content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        return FileResponse(points_workbook(), as_attachment=True, filename="Activity_Stats.xlsx", content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     
 class BailiffPanelView(TemplateView):
     template_name = "volunteers/bailiff_panel.html"
