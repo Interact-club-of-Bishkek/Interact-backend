@@ -134,9 +134,10 @@
             <form id="resetRequestForm" onsubmit="requestResetCode(event)">
                 <p class="text-xs text-gray-400 mb-4 leading-relaxed">Введите логин или email из профиля. Мы пришлём на почту код из 6 цифр.</p>
                 <div class="input-group">
-                    <input type="text" id="resetIdentifier" class="input-field" placeholder="Логин или email" required autocomplete="username">
+                    <input type="text" id="resetIdentifier" class="input-field" placeholder="Логин или email" required autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="resetError" oninput="setResetError('')">
                     <i class="fas fa-envelope input-icon"></i>
                 </div>
+                <p id="resetError" role="alert" class="hidden text-xs text-red-400 -mt-2 mb-4 ml-1 leading-relaxed"></p>
                 <button type="submit" id="resetRequestBtn" class="btn-primary">
                     <span>Получить код</span>
                     <i class="fas fa-paper-plane"></i>
@@ -367,6 +368,12 @@
             document.getElementById('authSection').classList.remove('hidden');
         }
 
+        function setResetError(message) {
+            const el = document.getElementById('resetError');
+            el.textContent = message;
+            el.classList.toggle('hidden', !message);
+        }
+
         async function sendResetRequest() {
             const identifier = document.getElementById('resetIdentifier').value.trim();
             const res = await fetch('/api/password-reset/request/', {
@@ -384,6 +391,7 @@
 
         async function requestResetCode(e) {
             e.preventDefault();
+            setResetError('');
             setLoading('resetRequestBtn', true);
             try {
                 const data = await sendResetRequest();
@@ -392,7 +400,7 @@
                 document.getElementById('resetConfirmForm').classList.remove('hidden');
                 document.getElementById('resetCode').focus();
             } catch (err) {
-                showToast(err.message);
+                setResetError(err.message);
             } finally {
                 setLoading('resetRequestBtn', false);
             }

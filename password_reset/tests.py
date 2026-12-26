@@ -58,6 +58,15 @@ class PasswordResetTests(TestCase):
             self.assertIn("не найден", resp.data["error"])
         self.assertEqual(len(mail.outbox), 0)
 
+    def test_match_ignores_case_and_stray_spaces(self):
+        for identifier in (" AIDANA ", "Aidana@Example.com ", "aidana @example.com", "aidana@example.com\u200b"):
+            PasswordResetCode.objects.all().delete()
+            cache.clear()
+            self.assertEqual(self.request_code(identifier).status_code, 200, repr(identifier))
+
+    def test_not_found_suggests_domain_typo(self):
+        self.assertIn("@icloud.com?", self.request_code("aidana@icloud.con").data["error"])
+
     def test_account_without_email_is_reported(self):
         for empty in ("", None):
             Volunteer.objects.filter(pk=self.user.pk).update(email=empty)

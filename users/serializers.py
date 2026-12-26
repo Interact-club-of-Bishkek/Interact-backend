@@ -17,7 +17,9 @@ EMAIL_ZONE_TYPOS = {"con": "com", "ry": "ru"}
 
 def suggest_email_domain(value):
     """Исправленный домен, если в домене явная опечатка, иначе None."""
-    domain = value.rpartition("@")[2]
+    _, at, domain = value.rpartition("@")
+    if not at:
+        return None
     base, _, zone = domain.rpartition(".")
     fixed = f"{base}.{EMAIL_ZONE_TYPOS.get(zone, zone)}"
     fixed = EMAIL_DOMAIN_TYPOS.get(fixed, fixed)

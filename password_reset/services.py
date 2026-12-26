@@ -1,4 +1,5 @@
 import logging
+import re
 import secrets
 from datetime import timedelta
 
@@ -28,8 +29,12 @@ def match_accounts(identifier):
     identifier = str(identifier or "").strip()
     if not identifier:
         return []
-    return list(Volunteer.objects.filter(is_active=True).filter(
-        Q(login__iexact=identifier) | Q(email__iexact=identifier)))
+    # в почте не бывает пробелов: их и невидимые символы добавляют автозамена и копирование
+    email = re.sub(r"[\s\u200b-\u200f\u2060\ufeff]", "", identifier)
+    match = Q(login__iexact=identifier)
+    if email:
+        match |= Q(email__iexact=email)
+    return list(Volunteer.objects.filter(is_active=True).filter(match))
 
 
 def find_accounts(identifier):

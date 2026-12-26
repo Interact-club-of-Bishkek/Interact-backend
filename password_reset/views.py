@@ -14,6 +14,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from users.serializers import suggest_email_domain
+
 from . import services
 
 logger = logging.getLogger(__name__)
@@ -37,7 +39,9 @@ class PasswordResetRequestView(APIView):
         identifier = request.data.get("identifier", "")
         matched = services.match_accounts(identifier)
         if not matched:
-            return Response({"error": "Аккаунт с таким логином или почтой не найден. Проверьте, нет ли опечатки."},
+            domain = suggest_email_domain(str(identifier or "").strip().lower())
+            hint = f"Может быть, @{domain}?" if domain else "Введите логин или ту же почту, что в профиле."
+            return Response({"error": f"Аккаунт с таким логином или почтой не найден. {hint}"},
                             status=status.HTTP_400_BAD_REQUEST)
         accounts = [v for v in matched if v.email]
         if not accounts:
