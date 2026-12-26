@@ -15,7 +15,7 @@
     const STATUSES = [['agreed', 'Согласие'], ['review', 'На рассмотрении'], ['rejected', 'Отказ'],
         ['pending', 'Ожидает внимания']];
     const STATUS_NAMES = Object.fromEntries(STATUSES);
-    const ROLES = [['member', 'Волонтёр (обзвонщик)'], ['basist', 'Базист'], ['mini_curator', 'Мини-куратор']];
+    const ROLES = [['member', 'Обзвонщик'], ['basist', 'Базист'], ['mini_curator', 'Мини-куратор']];
 
     const box = document.querySelector('[data-sponsor-base]');
     const todayBox = document.querySelector('[data-sponsor-today]');
@@ -289,7 +289,7 @@
             render();
         });
         toggle.setAttribute('aria-expanded', String(isOpen));
-        const leaders = team.members.filter((member) => member.role === 'mini_curator').map((member) => member.name);
+        const leaders = team.members.filter((member) => member.roles.includes('mini_curator')).map((member) => member.name);
         const card = el('article', 'sb-card',
             el('div', 'sb-head',
                 el('div', '',
@@ -326,6 +326,24 @@
             el('p', 'sb-muted', DEADLINE_HINT), error);
     }
 
+    /** Должности кнопками: можно выбрать несколько, последнюю снять нельзя. */
+    function rolePicker(team, chosen, label, onChange) {
+        const group = el('div', 'sb-tabs');
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', label);
+        const shown = ROLES.filter(([id]) => id !== 'mini_curator' || team.rights.manage || chosen.includes(id));
+        group.append(...shown.map(([id, name]) => {
+            const node = button(name, 'tab', () => {
+                const next = chosen.includes(id) ? chosen.filter((role) => role !== id) : [...chosen, id];
+                if (next.length) onChange(next, node);
+            });
+            node.setAttribute('aria-pressed', String(chosen.includes(id)));
+            node.disabled = id === 'mini_curator' && !team.rights.manage;
+            return node;
+        }));
+        return group;
+    }
+
     function membersBlock(team) {
         const isOpen = crew.has(team.id);
         const toggle = button(`Состав: ${team.members.length}`, 'plain', () => {
@@ -337,21 +355,19 @@
         if (!isOpen) return block;
 
         const error = errorLine();
-        const roles = team.rights.manage ? ROLES : ROLES.filter(([id]) => id !== 'mini_curator');
-        const change = (node, volunteer, role) => run(node, error, async () => {
-            replaceTeam(await request(`teams/${team.id}/members/`, 'POST', { volunteer, role }));
+        const change = (node, volunteer, roles) => run(node, error, async () => {
+            replaceTeam(await request(`teams/${team.id}/members/`, 'POST', { volunteer, roles }));
         });
         block.append(el('ul', 'sb-members', team.members.map((member) => {
-            const editable = team.rights.manage || (team.rights.lead && member.role !== 'mini_curator');
             const row = el('li', '', el('b', '', member.name));
-            if (!editable) {
-                row.append(el('span', 'sb-muted', Object.fromEntries(ROLES)[member.role]));
+            if (!team.rights.lead) {
+                row.append(el('span', 'sb-muted', member.role_display));
                 return row;
             }
-            const role = select(roles, member.role);
-            role.setAttribute('aria-label', `Должность: ${member.name}`);
-            role.addEventListener('change', () => change(role, member.id, role.value));
-            row.append(role, confirmButton('Убрать', 'Точно убрать?', (node) => run(node, error, async () => {
+            row.append(rolePicker(team, member.roles, `Должности: ${member.name}`,
+                (roles, node) => change(node, member.id, roles)));
+            if (member.roles.includes('mini_curator') && !team.rights.manage) return row;
+            row.append(confirmButton('Убрать', 'Точно убрать?', (node) => run(node, error, async () => {
                 replaceTeam(await request(`teams/${team.id}/remove-member/`, 'POST', { volunteer: member.id }));
             })));
             return row;
@@ -359,16 +375,21 @@
 
         if (team.rights.lead) {
             const person = select([['', 'Загружаем список…']]);
-            const role = select(roles, 'member');
+            let chosen = ['member'];
+            const positions = el('div');
+            const drawPositions = () => positions.replaceChildren(rolePicker(team, chosen, 'Должности нового участника',
+                (roles) => { chosen = roles; drawPositions(); }));
+            drawPositions();
             const add = button('Добавить в команду', 'main', () => {
                 if (!person.value) { error.textContent = 'Выберите волонтёра.'; return; }
-                change(add, person.value, role.value);
+                change(add, person.value, chosen);
             });
             request(`teams/${team.id}/candidates/`).then((people) => person.replaceChildren(
                 new Option(people.length ? 'Выберите волонтёра' : 'Все уже в команде', ''),
                 ...people.map((item) => new Option(item.name, item.id)),
             )).catch((err) => { error.textContent = err.message; });
-            block.append(el('div', 'sb-grid', field(`Волонтёр (${team.parent.name})`, person), field('Должность', role)),
+            block.append(el('div', 'sb-grid', field(`Волонтёр (${team.parent.name})`, person),
+                el('div', 'sb-field', el('span', '', 'Должности, можно несколько'), positions)),
                 el('div', 'sb-row', add));
         }
         block.append(error);

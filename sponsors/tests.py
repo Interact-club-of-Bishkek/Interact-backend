@@ -63,7 +63,7 @@ class SponsorBaseTestCase(TestCase):
                 "project_name": "Турнир по футболу", **extra}
         team = MiniTeam.objects.get(pk=self.api(self.curator, "post", "teams/", body, 201).data["id"])
         for person, role in ((self.basist, "basist"), (self.anna, "member")):
-            self.api(self.leader, "post", f"teams/{team.pk}/members/", {"volunteer": person.pk, "role": role})
+            self.api(self.leader, "post", f"teams/{team.pk}/members/", {"volunteer": person.pk, "roles": [role]})
         return team
 
     def new_sponsor(self, team, volunteer=None, name="Кофейня", **extra):
@@ -111,13 +111,50 @@ class TeamTests(SponsorBaseTestCase):
     def test_mini_curator_cannot_change_mini_curators_or_project(self):
         team = self.new_team()
         self.api(self.leader, "post", f"teams/{team.pk}/members/",
-                 {"volunteer": self.anna.pk, "role": "mini_curator"}, 403)
+                 {"volunteer": self.anna.pk, "roles": ["mini_curator"]}, 403)
         self.api(self.leader, "post", f"teams/{team.pk}/remove-member/", {"volunteer": self.leader.pk}, 403)
         self.api(self.leader, "patch", f"teams/{team.pk}/", {"title": "Другое"}, 403)
         self.api(self.leader, "delete", f"teams/{team.pk}/", status=403)
         self.api(self.other_curator, "delete", f"teams/{team.pk}/", status=404)
         self.api(self.curator, "delete", f"teams/{team.pk}/", status=204)
         self.assertEqual(Project.objects.count(), 1)  # черновик проекта остаётся
+
+    def test_several_positions(self):
+        team = self.new_team()
+        path = f"teams/{team.pk}/members/"
+        self.api(self.leader, "post", path, {"volunteer": self.basist.pk, "roles": ["member", "basist"]})
+        members = {m["name"]: m["roles"] for m in self.team_data(self.curator, team)["members"]}
+        self.assertEqual(members, {"Leader": ["mini_curator"], "Basist": ["basist", "member"], "Anna": ["member"]})
+        # Заполняет базу как базист и отмечается как обзвонщик
+        sponsor = self.new_sponsor(team, self.basist)
+        self.api(self.basist, "post", f"sponsors/{sponsor.pk}/check/", {"status": "review"})
+        rows = self.team_data(self.curator, team)["report"]["volunteers"]
+        self.assertEqual({r["name"]: r["review"] for r in rows}, {"Basist": 1, "Anna": 0})
+        # Главная должность не важна: права даёт любая
+        self.api(self.curator, "post", path, {"volunteer": self.anna.pk, "roles": ["mini_curator", "basist"]})
+        self.api(self.anna, "patch", f"teams/{team.pk}/", {"deadline": "18:00"})
+        self.assertEqual(Notification.objects.filter(volunteer=self.anna, title__startswith="Дедлайн").count(), 1)
+        # Должность снимается вместе с правами
+        self.api(self.leader, "post", path, {"volunteer": self.basist.pk, "roles": ["member"]})
+        self.api(self.basist, "post", f"teams/{team.pk}/sponsors/", {"sponsor_name": "x", "contact_info": "@x"}, 403)
+        self.api(self.leader, "post", path, {"volunteer": self.basist.pk, "roles": []}, 400)
+        self.api(self.leader, "post", path, {"volunteer": self.basist.pk, "roles": ["boss"]}, 400)
+
+    def test_mini_curator_takes_other_positions_but_keeps_the_main_one(self):
+        team = self.new_team()
+        path = f"teams/{team.pk}/members/"
+        self.api(self.leader, "post", path, {"volunteer": self.leader.pk, "roles": ["mini_curator", "member"]})
+        self.api(self.leader, "post", path, {"volunteer": self.leader.pk, "roles": ["member"]}, 403)
+        self.api(self.curator, "post", path, {"volunteer": self.leader.pk, "roles": ["member"]})
+        self.api(self.leader, "patch", f"teams/{team.pk}/", {"deadline": "18:00"}, 403)
+
+    def test_profile_shows_all_positions(self):
+        team = self.new_team()
+        self.api(self.leader, "post", f"teams/{team.pk}/members/",
+                 {"volunteer": self.basist.pk, "roles": ["member", "basist"]})
+        client = APIClient()
+        client.force_authenticate(self.basist)
+        self.assertIn("(Волонтер (обзвонщик), Базист)", client.get("/api/profile/").data["role_display"])
 
     def test_removed_member_releases_open_sponsors(self):
         team = self.new_team()

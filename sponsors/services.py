@@ -5,6 +5,8 @@ from django.utils import timezone
 
 from users.models import SponsorTask
 
+from .roles import roles_of
+
 FINAL = ("agreed", "rejected")
 STATUSES = [value for value, _ in SponsorTask.STATUS_CHOICES]
 
@@ -36,8 +38,8 @@ def track_sponsor(sender, instance, created, raw=False, **kwargs):
 def teams_with_data(teams):
     """Мини-команды со всем, что нужно таблице и отчёту, без запросов в цикле."""
     return (teams.select_related("direction", "command", "plan__project")
-            .prefetch_related("memberships__volunteer", "sponsors__assigned_volunteer", "sponsors__checkins",
-                              "sponsors__tracking")
+            .prefetch_related("memberships__volunteer", "memberships__extra_roles", "sponsors__assigned_volunteer",
+                              "sponsors__checkins", "sponsors__tracking")
             .order_by("title", "pk"))
 
 
@@ -92,14 +94,14 @@ def report(team, today=None):
     sponsors = list(team.sponsors.all())
     people = {}
     for member in team.memberships.all():
-        people[member.volunteer_id] = (person_name(member.volunteer), [], member.role)
+        people[member.volunteer_id] = (person_name(member.volunteer), [], roles_of(member))
     for sponsor in sponsors:
         if sponsor.assigned_volunteer_id:
             people.setdefault(sponsor.assigned_volunteer_id,
-                              (person_name(sponsor.assigned_volunteer), [], ""))[1].append(sponsor)
+                              (person_name(sponsor.assigned_volunteer), [], []))[1].append(sponsor)
     rows = []
-    for name, own, role in people.values():
-        if own or role == "member":
+    for name, own, roles in people.values():
+        if own or "member" in roles:
             missed = set().union(*(missed_days(s, plan, today) for s in own))
             rows.append({"name": name, **_counts(own), "missed_days": len(missed),
                          "waiting_today": sum(needs_checkin(s, plan, today) for s in own)})

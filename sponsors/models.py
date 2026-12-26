@@ -11,7 +11,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
-from users.models import SponsorTask
+from users.models import MiniTeamMembership, SponsorTask
 
 REMIND_BEFORE = timedelta(hours=1)
 EARLIEST_TIME = time(8)  # чтобы напоминание не пришло ночью
@@ -48,6 +48,22 @@ class MiniTeamPlan(models.Model):
             remind_at = (datetime.combine(now, self.deadline) - REMIND_BEFORE).time()
             self.reminded_on = now.date() if now.time() >= remind_at else None
         super().save(*args, **kwargs)
+
+
+class ExtraRole(models.Model):
+    """Вторая и третья должность участника мини-команды. Главная лежит в MiniTeamMembership.role."""
+
+    membership = models.ForeignKey("users.MiniTeamMembership", on_delete=models.CASCADE, related_name="extra_roles",
+                                   verbose_name="Участник")
+    role = models.CharField("Должность", max_length=20, choices=MiniTeamMembership.ROLE_CHOICES)
+
+    class Meta:
+        verbose_name = "Дополнительная должность"
+        verbose_name_plural = "Дополнительные должности"
+        constraints = [models.UniqueConstraint(fields=["membership", "role"], name="one_extra_role_per_member")]
+
+    def __str__(self):
+        return f"{self.membership}: {self.get_role_display()}"
 
 
 class SponsorTracking(models.Model):

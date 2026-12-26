@@ -19,6 +19,7 @@ from .access import Access, candidates
 from .excel import workbook
 from .models import EARLIEST_TIME, MiniTeamPlan, SponsorCheckin
 from .reminders import BASE_URL
+from .roles import NAMES, roles_display, roles_of, set_roles, with_roles
 from .serializers import CheckinInputSerializer, ProjectFormSerializer, SponsorInputSerializer, team_data
 from .services import person_name, plan_of, teams_with_data
 
@@ -89,7 +90,7 @@ class TeamViewSet(BaseViewSet):
 
     @staticmethod
     def _announce_deadline(team, plan):
-        send(Volunteer.objects.filter(miniteam_roles__miniteam=team, miniteam_roles__role__in=("member", "basist")),
+        send(Volunteer.objects.filter(miniteam_roles__in=with_roles(team.memberships, ("member", "basist"))),
              f"Дедлайн каждый день в {plan.deadline:%H:%M}: {team.title}",
              "До этого времени отмечайте, что ответил спонсор, пока не будет согласия или отказа.", BASE_URL)
 
@@ -165,38 +166,40 @@ class TeamViewSet(BaseViewSet):
         return Response(_people(candidates(team).exclude(miniteam_roles__miniteam=team)))
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def members(self, request, pk=None):
-        """Добавить волонтёра или поменять его должность."""
+        """Добавить волонтёра или поменять его должности."""
         team = self.get_object()
         self.allow(self.access.lead(team), "Состав собирает мини-куратор.")
-        role = request.data.get("role", "member")
-        if role not in dict(MiniTeamMembership.ROLE_CHOICES):
-            raise ValidationError({"role": "Неизвестная должность."})
+        roles = request.data.get("roles", ["member"])
+        if not isinstance(roles, list) or not roles or any(role not in NAMES for role in roles):
+            raise ValidationError({"roles": "Выберите хотя бы одну должность."})
         volunteer_id = _int(request.data.get("volunteer"))
         current = team.memberships.filter(volunteer=volunteer_id).first()
-        self._protect_leaders(team, role, current)
+        if ("mini_curator" in roles) != bool(current and "mini_curator" in roles_of(current)):
+            self._allow_leader_change(team)
         if current:
-            current.role = role
-            current.save()
+            set_roles(current, roles)
         else:
             volunteer = candidates(team).filter(pk=volunteer_id).first()
             if volunteer is None:
                 raise ValidationError({"volunteer": "Выберите волонтёра из этого направления или команды."})
-            MiniTeamMembership.objects.create(miniteam=team, volunteer=volunteer, role=role, assigned_by=request.user)
+            membership = MiniTeamMembership(miniteam=team, volunteer=volunteer, assigned_by=request.user)
+            set_roles(membership, roles)
             send(Volunteer.objects.filter(pk=volunteer.pk), f"Вас добавили в мини-команду «{team.title}»",
-                 dict(MiniTeamMembership.ROLE_CHOICES)[role], BASE_URL)
+                 roles_display(membership), BASE_URL)
         return self._team_response(team.pk)
 
-    def _protect_leaders(self, team, role, current):
-        if not self.access.manage(team) and (role == "mini_curator" or current and current.role == "mini_curator"):
-            raise PermissionDenied("Мини-куратора назначает и снимает куратор.")
+    def _allow_leader_change(self, team):
+        self.allow(self.access.manage(team), "Мини-куратора назначает и снимает куратор.")
 
     @action(detail=True, methods=["post"], url_path="remove-member")
     def remove_member(self, request, pk=None):
         team = self.get_object()
         self.allow(self.access.lead(team), "Состав собирает мини-куратор.")
         membership = get_object_or_404(team.memberships, volunteer=_int(request.data.get("volunteer")))
-        self._protect_leaders(team, "", membership)
+        if "mini_curator" in roles_of(membership):
+            self._allow_leader_change(team)
         with transaction.atomic():
             # Его спонсоры без вердикта освобождаются, чтобы их взял кто-то другой
             for sponsor in team.sponsors.filter(assigned_volunteer=membership.volunteer,

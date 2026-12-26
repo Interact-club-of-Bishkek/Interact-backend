@@ -48,6 +48,7 @@ from interact.permissions import is_management, is_submission_reviewer
 from points_window.services import REVIEW_CLOSED_MSG, as_dict, review_blocked_for
 from meetings.services import held_in
 from notifications.services import notify_points_awarded
+from sponsors.roles import roles_display, roles_of
 
 from projects.models import Project, TeamMember
 from directions.models import VolunteerDirection
@@ -139,13 +140,14 @@ class VolunteerProfileView(generics.RetrieveUpdateAPIView):
         response = super().retrieve(request, *args, **kwargs)
         data = response.data
         
-        memberships = MiniTeamMembership.objects.filter(volunteer=self.request.user)
+        memberships = MiniTeamMembership.objects.filter(volunteer=self.request.user).prefetch_related("extra_roles")
         
         # ДОБАВЛЕНО: Явно передаем массив ролей мини-команд для фронтенда
         data['miniteam_roles'] = []
         
-        if memberships.exists():
-            roles = list(set([m.get_role_display() for m in memberships]))
+        if memberships:
+            roles = [name for role, name in MiniTeamMembership.ROLE_CHOICES
+                     if any(role in roles_of(m) for m in memberships)]
             current_display = data.get('role_display', 'Волонтер')
             
             if data.get('role') == 'volunteer':
@@ -156,7 +158,7 @@ class VolunteerProfileView(generics.RetrieveUpdateAPIView):
                 data['miniteam_roles'].append({
                     'miniteam_id': m.miniteam_id,
                     'role': m.role,
-                    'role_display': m.get_role_display()
+                    'role_display': roles_display(m)
                 })
             
         return Response(data)
@@ -656,7 +658,7 @@ class VolunteerListView(generics.ListAPIView):
         if not data_list: return response
 
         vol_ids = [v['id'] for v in data_list]
-        memberships = MiniTeamMembership.objects.filter(volunteer_id__in=vol_ids)
+        memberships = MiniTeamMembership.objects.filter(volunteer_id__in=vol_ids).prefetch_related("extra_roles")
         
         mem_map = {}
         for m in memberships:
@@ -665,7 +667,7 @@ class VolunteerListView(generics.ListAPIView):
             mem_map[m.volunteer_id].append({
                 'miniteam_id': m.miniteam_id,
                 'role': m.role,
-                'role_display': m.get_role_display()
+                'role_display': roles_display(m)
             })
         
         for vol in data_list:
