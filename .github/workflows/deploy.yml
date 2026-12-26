@@ -1,0 +1,33 @@
+# Автодеплой: после слияния в main сервер сам обновляется.
+# Ключ DEPLOY_SSH_KEY на сервере может запускать только /root/deploy/run.sh
+# (бэкап базы → сборка → перезапуск → проверка сайта), больше ничего.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Выложить на сервер
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::error::Нет секрета DEPLOY_SSH_KEY (Settings → Secrets and variables → Actions)"
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          echo "147.45.107.186 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAxzfRM/rWb+ROa7DK8FPD97dYf28FULodAZLYRdLFrZ" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o ServerAliveInterval=30 root@147.45.107.186 deploy
