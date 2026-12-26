@@ -6,7 +6,9 @@
 После проверки следующие отметки идут в новую заявку. Неделя, а не дольше, потому что
 по дате заявки считается серия «недель подряд» (stats/services.py).
 """
+import re
 from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
@@ -17,6 +19,16 @@ from users.models import ActivitySubmission, ActivityTask, AppSettings, Voluntee
 from .models import SponsorCheckin
 
 TASK_TITLE = "Обзвон спонсоров"
+
+
+def points_for(task, marks):
+    """
+    Баллы за отметки. Если в названии задания есть число («Обзвон более 3 спонсоров»),
+    его баллы даются за столько отметок, а одна отметка стоит долю от них.
+    """
+    number = re.search(r"\d+", task.title)
+    per = max(int(number.group()), 1) if number else 1
+    return (Decimal(task.points) * marks / per).quantize(Decimal("0.1"), ROUND_HALF_UP)
 
 
 def _is_open():
@@ -76,6 +88,7 @@ def _refresh(claim, today):
         claim.delete()
         return
     claim.quantity = len(checkins)
+    claim.points_awarded = points_for(claim.task, len(checkins))
     claim.description = _describe(checkins)
     claim.date = today
     claim.save()

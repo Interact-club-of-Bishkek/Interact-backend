@@ -319,7 +319,7 @@ class PointsClaimTests(SponsorBaseTestCase):
         data = self.mark(self.cafe, "agreed", 1, comment="Дадут\nчай")
         claim = ActivitySubmission.objects.get()
         self.assertEqual((claim.volunteer, claim.direction, claim.status, claim.quantity, claim.points_awarded),
-                         (self.anna, self.sport, "pending", 3, None))
+                         (self.anna, self.sport, "pending", 3, 3))
         first, second = f"{self.monday:%d.%m}", f"{self.monday + timedelta(days=1):%d.%m}"
         self.assertEqual(claim.description.splitlines(), [
             f"• Кофейня (Обзвон): Согласие. Дадут чай. Отметки: {first}, {second}",
@@ -373,6 +373,17 @@ class PointsClaimTests(SponsorBaseTestCase):
         claim = ActivitySubmission.objects.get()
         self.assertEqual((claim.command, claim.direction), (command, self.media))
         self.assertEqual(self.review(captain, claim, {"status": "approved"}), 200)
+
+    def test_number_in_the_task_title_is_how_many_marks_its_points_cost(self):
+        ActivityTask.objects.create(title="Обзвон более 3 спонсоров", points=1)
+        points = []
+        for day in range(5):
+            self.mark(self.cafe, "review", day)
+            points.append(str(ActivitySubmission.objects.get().points_awarded))
+        self.assertEqual(points, ["0.3", "0.7", "1.0", "1.3", "1.7"])
+        self.assertEqual(self.review(self.curator, ActivitySubmission.objects.get(), {"status": "approved"}), 200)
+        self.anna.refresh_from_db()
+        self.assertEqual(str(self.anna.point), "1.7")
 
     def test_existing_club_task_and_its_points_are_used(self):
         media = Command.objects.create(title="PR")
