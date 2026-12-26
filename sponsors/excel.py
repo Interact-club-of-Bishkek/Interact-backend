@@ -62,7 +62,7 @@ def _line(sheet, row, text, columns, height, *, font, fill=None):
     """Строка текста на всю ширину таблицы."""
     _write(sheet, row, [text] + [None] * (columns - 1), font=font, fill=fill, border=None)
     sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=columns)
-    sheet.cell(row, 1).alignment = Alignment(vertical="center", indent=1 if fill else 0)
+    sheet.cell(row, 1).alignment = Alignment(vertical="center", horizontal="left", indent=1 if fill else 0)
     sheet.row_dimensions[row].height = height
 
 
