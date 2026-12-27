@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 
 from commands.models import Command
 from directions.models import VolunteerDirection
+from users import ai_client
 from users.models import ActivitySubmission, ActivityTask, AppSettings, Volunteer
 from users.views import AIChatThrottle
 
@@ -181,6 +182,8 @@ class AIChatTests(TestCase):
         self.assertEqual(resp.data["answer"], "Привет! 😊")
         body = post.call_args.kwargs["json"]
         self.assertEqual(body["model"], "m")
+        self.assertEqual(body["max_tokens"], ai_client.MAX_TOKENS)
+        self.assertIn("лаконично", body["messages"][0]["content"])
         self.assertIn("Кто президент?", body["messages"][1]["content"])
         self.assertTrue(post.call_args.args[0].endswith("/chat/completions"))
 
