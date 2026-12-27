@@ -1,4 +1,5 @@
 import base64
+import json
 import re
 from unittest import mock
 
@@ -98,6 +99,25 @@ class SearchEngineTests(TestCase):
 
     def test_unknown_project_returns_404(self):
         self.assertEqual(self.client.get("/projects/net-takogo/").status_code, 404)
+
+    def test_catalog_links_to_upcoming_and_past_projects(self):
+        future = timezone.now() + timezone.timedelta(days=3)
+        self.make_project(slug="budushchiy", time_start=future, time_end=future)
+        self.make_project(slug="proshlyy")
+        self.make_project(slug="chernovik", is_published=False)
+        resp = self.client.get("/projects/")
+        self.assertContains(resp, '<a href="/projects/budushchiy/">')
+        self.assertContains(resp, '<a href="/projects/proshlyy/">')
+        self.assertContains(resp, "Прошедшие проекты")
+        self.assertNotContains(resp, "chernovik")
+
+    def test_project_page_has_event_markup(self):
+        self.make_project(title="Описание </script><b>x</b>", price=450)
+        body = self.client.get("/projects/turnir/").content.decode()
+        raw = body.split('<script type="application/ld+json">')[1].split("</script>")[0]
+        data = json.loads(raw)
+        self.assertEqual((data["@type"], data["name"], data["offers"]["price"]), ("Event", "Турнир", 450))
+        self.assertTrue(data["image"].startswith("https://interact-club.kg/"))
 
 
 class SharedHeaderFooterTests(TestCase):

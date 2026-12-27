@@ -1,4 +1,9 @@
+import json
+
+from django.conf import settings
 from django.utils import timezone
+from django.utils.html import strip_tags
+from django.utils.safestring import mark_safe
 from django.shortcuts import render
 from rest_framework.response import Response
 from rest_framework.generics import ListAPIView, CreateAPIView
@@ -31,6 +36,40 @@ class RecentProjectListView(ListAPIView):
 
 # --- HTML VIEWS ДЛЯ ПРОЕКТОВ (SSR) ---
 
+def project_event_json(project):
+    """Разметка schema.org Event: дата, место и цена проекта для поисковиков."""
+    data = {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "name": project.name,
+        "description": strip_tags(project.title),
+        "url": f"{settings.SITE_URL}/projects/{project.slug}/",
+        "startDate": timezone.localtime(project.time_start).isoformat(),
+        "endDate": timezone.localtime(project.time_end).isoformat(),
+        "location": {
+            "@type": "Place",
+            "name": project.address,
+            "address": {
+                "@type": "PostalAddress",
+                "streetAddress": project.address,
+                "addressLocality": "Бишкек",
+                "addressCountry": "KG",
+            },
+        },
+        "organizer": {"@type": "NGO", "name": "Interact Club of Bishkek", "url": f"{settings.SITE_URL}/"},
+        "offers": {
+            "@type": "Offer",
+            "price": project.price,
+            "priceCurrency": "KGS",
+            "url": f"{settings.SITE_URL}/projects/{project.slug}/",
+        },
+    }
+    if project.image:
+        data["image"] = settings.SITE_URL + project.image.url
+    # "<" экранируем, чтобы текст проекта не мог закрыть тег <script>
+    return mark_safe(json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))
+
+
 # 2. Страница деталей одного проекта
 def project_details_page(request, slug):
     try:
@@ -40,7 +79,8 @@ def project_details_page(request, slug):
         project = None
         
     # Для несуществующего проекта нужен код 404, иначе поисковик добавит пустую страницу в индекс
-    return render(request, 'main_page/project-details.html', {'project': project}, status=200 if project else 404)
+    context = {'project': project, 'event_json': project_event_json(project) if project else ''}
+    return render(request, 'main_page/project-details.html', context, status=200 if project else 404)
 
 
 # 3. Страница всех проектов (Каталог)
@@ -67,7 +107,15 @@ def projects_list_page(request):
         grouped_projects[dir_name].append(p)
 
     # 4. Отдаем наш словарь в твой HTML-шаблон
-    return render(request, 'main_page/projects.html', {'grouped_projects': grouped_projects})
+    # Прошедшие проекты показываем ниже: без ссылок на них поисковики плохо находят эти страницы
+    past_projects = Project.objects.filter(
+        is_archived=True, is_published=True
+    ).exclude(slug='').order_by("-time_end")
+
+    return render(request, 'main_page/projects.html', {
+        'grouped_projects': grouped_projects,
+        'past_projects': past_projects,
+    })
 
 # --- ОСТАЛЬНЫЕ API ENDPOINTS ---
 
