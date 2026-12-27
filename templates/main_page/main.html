@@ -152,7 +152,7 @@
                     
                     <p id="hero-desc" class="hidden md:block text-sm md:text-2xl font-body font-light mb-10 text-gray-200 max-w-2xl leading-relaxed opacity-90 drop-shadow-md"></p>
                     
-                    <a id="hero-link" href="#" class="hidden px-5 py-2 md:px-10 md:py-4 rounded-lg md:rounded-xl text-white font-header font-bold text-xs md:text-2xl btn-glow shadow-2xl transition-all active:scale-95"></a>
+                    <a id="hero-link" href="#" class="hidden inline-block px-5 py-2 md:px-10 md:py-4 rounded-lg md:rounded-xl text-white font-header font-bold text-xs md:text-2xl btn-glow shadow-2xl transition-all active:scale-95"></a>
                     
                 </div>
             </div>
@@ -169,7 +169,7 @@
         </section>
 
         <section class="container mx-auto px-4 md:px-6 relative z-20 mt-8 md:mt-12 mb-12 md:mb-24 reveal">
-            <div class="bg-royal-blue rounded-2xl p-6 md:p-12 shadow-2xl border border-white/10">
+            <div class="live-glow bg-royal-blue rounded-2xl p-6 md:p-12 shadow-2xl border border-white/10">
                 <h2 class="text-xl md:text-3xl font-body font-medium mb-6 md:mb-8 text-center md:text-left">Итоги года:</h2>
                 
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-y-8 gap-x-8">
@@ -237,7 +237,7 @@
                 </div>
                 
                 <div class="-mx-4 px-4 md:mx-0 md:px-0 relative">
-                    <div id="projects-scroll" data-reveal-each class="flex gap-4 md:gap-6 overflow-x-auto hide-scroll pb-10 snap-x snap-mandatory scroll-smooth items-stretch">
+                    <div id="projects-scroll" data-reveal-each data-tilt class="flex gap-4 md:gap-6 overflow-x-auto hide-scroll pb-10 snap-x snap-mandatory scroll-smooth items-stretch">
                         <div class="w-full text-center py-20 text-gray-500 font-medium tracking-wider uppercase text-xs flex flex-col items-center">
                             <i class="fas fa-spinner fa-spin text-3xl text-royal-blue mb-4"></i>
                             Загрузка проектов...
@@ -258,7 +258,7 @@
                     <div class="w-12 h-1 md:w-16 bg-royal-blue rounded-full mx-auto md:mx-0"></div>
                 </div>
 
-                <div class="lg:col-span-7 flex flex-col gap-4 md:gap-6" data-reveal-each>
+                <div class="lg:col-span-7 flex flex-col gap-4 md:gap-6" data-reveal-each data-tilt>
                     
                     <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-6 flex flex-col sm:flex-row gap-5 md:gap-6 items-start hover:bg-white/10 transition-colors duration-300">
                         <div class="w-full sm:w-32 md:w-40 aspect-video sm:aspect-square rounded-xl overflow-hidden flex-shrink-0 bg-gray-800 border border-white/10">
@@ -491,7 +491,10 @@
                         elBg.style.backgroundPosition = photoOnly ? 'center bottom' : 'center center';
                     }
 
-                    document.getElementById('hero-title').textContent = slide.title || '';
+                    const heroTitle = document.getElementById('hero-title');
+                    heroTitle.textContent = slide.title || '';
+                    heroTitle.classList.add('words-play');
+                    splitWords(heroTitle);
                     document.getElementById('hero-desc').textContent = slide.description || '';
                     document.getElementById('hero-badge').textContent = slide.badge || '';
                     
@@ -510,6 +513,10 @@
                     
                     // Затемнение нужно только под текст
                     document.querySelectorAll('[data-hero-shade]').forEach((shade) => shade.classList.toggle('hidden', photoOnly));
+                    // Медленное приближение, на каждом слайде заново; фото без текста показываем целиком, его не трогаем
+                    elBg.classList.remove('hero-drift');
+                    void elBg.offsetWidth;
+                    elBg.classList.toggle('hero-drift', !photoOnly);
                     elBg.style.opacity = photoOnly ? '1' : '0.85';
                     elContent.style.opacity = '1';
                     elContent.style.transform = 'translateY(0)';

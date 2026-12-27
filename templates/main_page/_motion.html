@@ -2,12 +2,56 @@
    class="reveal"            блок поднимается, когда до него докрутили
    data-reveal-each          то же для каждого вложенного элемента по очереди, включая загруженные позже по API
    class="reveal active"     появляется сразу при открытии страницы
-   class="hero-photo"        фото в шапке раздела плавно встаёт на место {% endcomment %}
+   class="hero-photo"        фото в шапке раздела плавно встаёт на место и отстаёт при прокрутке
+   data-tilt                 вложенные карточки наклоняются за курсором и подсвечиваются под ним
+   Заголовки h1 и h2 внутри <main> сами появляются по словам. {% endcomment %}
 <style>
     @keyframes rise { from { opacity: 0; transform: translateY(32px); } }
     @keyframes settle { from { transform: scale(1.12); } }
+    @keyframes word { from { opacity: 0; transform: translateY(.7em) rotate(5deg); } }
+    @keyframes shine { to { transform: translateX(420%) skewX(-20deg); } }
+    @keyframes drift { to { transform: scale(1.07); } }
+    @keyframes glow { to { transform: translate(45%, 25%) scale(1.25); } }
+    @keyframes heartbeat { 0%, 30%, 100% { transform: scale(1); } 10% { transform: scale(1.18); } 20% { transform: scale(.96); } }
     @keyframes underline { from { transform: scaleX(0); } }
 
+    .word { display: inline-block; }
+    .btn-glow { position: relative; overflow: hidden; }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .motion .reveal.active .word, .words-play .word {
+            animation: word .7s cubic-bezier(.2, .7, .2, 1) calc(var(--reveal-delay, 0s) + .1s + var(--n) * .07s) backwards;
+            transform-origin: left bottom;
+        }
+
+        /* Блик на синих кнопках: у «Хочу помочь» в шапке сам, у остальных при наведении */
+        .btn-glow::after {
+            content: ""; position: absolute; inset: 0 auto 0 -45%; width: 35%; transform: skewX(-20deg); pointer-events: none;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .45), transparent);
+        }
+        .btn-glow:hover::after { animation: shine .8s ease-out; }
+        @keyframes shine-pause { 0%, 82% { transform: skewX(-20deg); } 100% { transform: translateX(420%) skewX(-20deg); } }
+        .btn-shine::after { animation: shine-pause 5s ease-in-out infinite; }
+
+        /* Живой свет на синем блоке итогов */
+        .live-glow { position: relative; overflow: hidden; isolation: isolate; }
+        .live-glow::before {
+            content: ""; position: absolute; z-index: -1; left: -10%; top: -40%; width: 65%; height: 150%;
+            background: radial-gradient(closest-side, rgba(147, 197, 253, .55), transparent); animation: glow 9s ease-in-out infinite alternate;
+        }
+
+        .hero-drift { animation: drift 9s ease-out both; }
+        .heartbeat { animation: heartbeat 2.4s ease-in-out infinite; }
+    }
+    @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+        [data-tilt] > .tilting { transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .15s ease-out; }
+        [data-tilt] > .tilt { position: relative; }
+        [data-tilt] > .tilt::after {
+            content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s;
+            background: radial-gradient(260px circle at var(--mx) var(--my), rgba(96, 165, 250, .22), transparent);
+        }
+        [data-tilt] > .tilting::after { opacity: 1; }
+    }
     @media (prefers-reduced-motion: no-preference) {
         .motion .reveal:not(.active) { opacity: 0; }
         .motion .reveal.active { animation: rise .8s cubic-bezier(.2, .7, .2, 1) var(--reveal-delay, 0s) backwards; }
@@ -27,6 +71,24 @@
 <script>
     // Без JS или IntersectionObserver класс не ставится, и весь текст просто виден
     if ('IntersectionObserver' in window) document.documentElement.classList.add('motion');
+
+    // Каждое слово в свой span; вложенные цветные span остаются на месте
+    window.splitWords = heading => {
+        let n = 0;
+        const walk = node => [...node.childNodes].forEach(child => {
+            if (child.nodeType === Node.ELEMENT_NODE) return walk(child);
+            if (child.nodeType !== Node.TEXT_NODE) return;
+            child.replaceWith(...child.data.split(/(\s+)/).filter(Boolean).map(part => {
+                if (!part.trim()) return document.createTextNode(part);
+                const word = document.createElement('span');
+                word.className = 'word';
+                word.style.setProperty('--n', Math.min(n++, 10));
+                word.textContent = part;
+                return word;
+            }));
+        });
+        walk(heading);
+    };
 
     document.addEventListener('DOMContentLoaded', () => {
         if (!document.documentElement.classList.contains('motion')) return;
@@ -51,6 +113,41 @@
             [...list.children].forEach(add);
             new MutationObserver(changes => changes.forEach(c => c.addedNodes.forEach(add))).observe(list, { childList: true });
         });
+        document.querySelectorAll('main h1.font-header, main h2.font-header').forEach(heading => {
+            splitWords(heading);
+            if (!heading.closest('.reveal')) heading.classList.add('reveal');
+        });
         document.querySelectorAll('.reveal:not(.active)').forEach(el => observer.observe(el));
+
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+        const photos = document.querySelectorAll('.hero-photo');
+        if (photos.length) {
+            window.addEventListener('scroll', () => {
+                if (scrollY < innerHeight * 1.5) photos.forEach(photo => { photo.style.translate = `0 ${scrollY * 0.25}px`; });
+            }, { passive: true });
+        }
+
+        if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+        document.querySelectorAll('[data-tilt]').forEach(list => {
+            let current = null;
+            const release = () => { if (current) current.classList.remove('tilting'); current = null; };
+            list.addEventListener('pointermove', event => {
+                const card = [...list.children].find(item => item.contains(event.target));
+                if (card !== current) release();
+                if (!card) return;
+                current = card;
+                const box = card.getBoundingClientRect();
+                const x = (event.clientX - box.left) / box.width;
+                const y = (event.clientY - box.top) / box.height;
+                const max = Math.min(7, 2200 / box.width); // широкие карточки наклоняем слабее
+                card.style.setProperty('--ry', (x - 0.5) * max + 'deg');
+                card.style.setProperty('--rx', (0.5 - y) * max + 'deg');
+                card.style.setProperty('--mx', x * 100 + '%');
+                card.style.setProperty('--my', y * 100 + '%');
+                card.classList.add('tilt', 'tilting');
+            });
+            list.addEventListener('pointerleave', release);
+        });
     });
 </script>
