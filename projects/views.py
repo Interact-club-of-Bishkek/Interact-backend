@@ -107,15 +107,7 @@ def projects_list_page(request):
         grouped_projects[dir_name].append(p)
 
     # 4. Отдаем наш словарь в твой HTML-шаблон
-    # Прошедшие проекты показываем ниже: без ссылок на них поисковики плохо находят эти страницы
-    past_projects = Project.objects.filter(
-        is_archived=True, is_published=True
-    ).exclude(slug='').order_by("-time_end")
-
-    return render(request, 'main_page/projects.html', {
-        'grouped_projects': grouped_projects,
-        'past_projects': past_projects,
-    })
+    return render(request, 'main_page/projects.html', {'grouped_projects': grouped_projects})
 
 # --- ОСТАЛЬНЫЕ API ENDPOINTS ---
 
