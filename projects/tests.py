@@ -1,4 +1,5 @@
 import base64
+import re
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -97,3 +98,33 @@ class SearchEngineTests(TestCase):
 
     def test_unknown_project_returns_404(self):
         self.assertEqual(self.client.get("/projects/net-takogo/").status_code, 404)
+
+
+class SharedHeaderFooterTests(TestCase):
+    """Шапка и футер на публичных страницах одинаковые (кроме подсветки активного пункта меню)."""
+
+    PAGES = ["/", "/about/", "/projects/", "/projects/net-takogo/", "/sponsorship/", "/volunteer/",
+             "/donate/", "/privacy-policy/", "/terms-of-use/"]
+
+    def _block(self, html, tag):
+        found = re.search(rf"<{tag}\b.*?</{tag}>", html, re.S)
+        self.assertIsNotNone(found, tag)
+        return found.group(0)
+
+    def test_header_and_footer_are_the_same_everywhere(self):
+        pages = {url: self.client.get(url).content.decode() for url in self.PAGES}
+        for url, html in pages.items():
+            with self.subTest(url=url):
+                self.assertEqual(html.count('id="navbar"'), 1)
+                self.assertEqual(html.count('id="projectsChart"'), 1)
+                self.assertEqual(self._block(html, "footer"), self._block(pages["/"], "footer"))
+                self.assertEqual(self._links(html), self._links(pages["/"]))
+
+    def _links(self, html):
+        return re.findall(r'<a href="([^"]+)"', self._block(html, "header"))
+
+    def test_active_menu_item_is_highlighted(self):
+        for url in ["/about/", "/projects/", "/sponsorship/", "/volunteer/"]:
+            with self.subTest(url=url):
+                nav = self._block(self.client.get(url).content.decode(), "nav")
+                self.assertEqual(re.findall(r'<a href="([^"]+)" class="[^"]*border-b', nav), [url])
