@@ -141,7 +141,7 @@
                         <thead>
                             <tr class="bg-[#1e293b] text-[10px] uppercase tracking-widest text-gray-400">
                                 <th class="p-4 rounded-tl-lg rounded-bl-lg">Волонтер</th>
-                                <th class="p-4 rounded-tr-lg rounded-br-lg">Выбранные направления (Предпочтения)</th>
+                                <th class="p-4 rounded-tr-lg rounded-br-lg">Желания по порядку (1 — самое желанное)</th>
                             </tr>
                         </thead>
                         <tbody id="prefsTableBody">
@@ -246,8 +246,8 @@
                 
                 let prefsHtml = '';
                 if (v.preferred_directions && v.preferred_directions.length > 0) {
-                    prefsHtml = v.preferred_directions.map(p => 
-                        `<span class="bg-[#1e293b] border border-white/10 text-gray-300 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm">${p}</span>`
+                    prefsHtml = v.preferred_directions.map((p, i) => 
+                        `<span class="bg-[#1e293b] border border-white/10 text-gray-300 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm"><b class="text-primary">${i + 1}.</b> ${p}</span>`
                     ).join(' ');
                 } else {
                     prefsHtml = `<span class="text-gray-500 italic text-xs font-semibold">Ничего не выбрано</span>`;
