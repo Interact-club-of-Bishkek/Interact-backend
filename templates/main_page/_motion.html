@@ -2,9 +2,9 @@
    class="reveal"            блок поднимается, когда до него докрутили
    data-reveal-each          то же для каждого вложенного элемента по очереди, включая загруженные позже по API
    class="reveal active"     появляется сразу при открытии страницы
-   class="hero-photo"        фото в шапке раздела плавно встаёт на место и отстаёт при прокрутке
+   class="hero-photo"        фото в шапке раздела плавно встаёт на место
    data-tilt                 вложенные карточки наклоняются за курсором и подсвечиваются под ним
-   Заголовки h1 и h2 внутри <main> сами появляются по словам. {% endcomment %}
+   Заголовки h1 и h2 внутри <main> сами появляются по словам. Анимации прокрутки: _scroll.html {% endcomment %}
 <style>
     @keyframes rise { from { opacity: 0; transform: translateY(32px); } }
     @keyframes settle { from { transform: scale(1.12); } }
@@ -18,62 +18,63 @@
     .word { display: inline-block; }
     .btn-glow { position: relative; overflow: hidden; }
 
-    @media (prefers-reduced-motion: no-preference) {
-        .motion .reveal.active .word, .words-play .word {
-            animation: word .7s cubic-bezier(.2, .7, .2, 1) calc(var(--reveal-delay, 0s) + .1s + var(--n) * .07s) backwards;
-            transform-origin: left bottom;
-        }
-
-        /* Блик на синих кнопках: у «Хочу помочь» в шапке сам, у остальных при наведении */
-        .btn-glow::after {
-            content: ""; position: absolute; inset: 0 auto 0 -45%; width: 35%; transform: skewX(-20deg); pointer-events: none;
-            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .45), transparent);
-        }
-        .btn-glow:hover::after { animation: shine .8s ease-out; }
-        @keyframes shine-pause { 0%, 82% { transform: skewX(-20deg); } 100% { transform: translateX(420%) skewX(-20deg); } }
-        .btn-shine::after { animation: shine-pause 5s ease-in-out infinite; }
-
-        /* Живой свет на синем блоке итогов */
-        .live-glow { position: relative; overflow: hidden; isolation: isolate; }
-        .live-glow::before {
-            content: ""; position: absolute; z-index: -1; left: -10%; top: -40%; width: 65%; height: 150%;
-            background: radial-gradient(closest-side, rgba(147, 197, 253, .55), transparent); animation: glow 9s ease-in-out infinite alternate;
-        }
-
-        .hero-drift { animation: drift 9s ease-out both; }
-        .heartbeat { animation: heartbeat 2.4s ease-in-out infinite; }
+    .motion .reveal.active .word, .motion .words-play .word {
+        animation: word .7s cubic-bezier(.2, .7, .2, 1) calc(var(--reveal-delay, 0s) + .1s + var(--n) * .07s) backwards;
+        transform-origin: left bottom;
     }
-    @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-        [data-tilt] > .tilting { transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .15s ease-out; }
-        [data-tilt] > .tilt { position: relative; }
-        [data-tilt] > .tilt::after {
+
+    /* Блик на синих кнопках: у «Хочу помочь» в шапке сам, у остальных при наведении */
+    .motion .btn-glow::after {
+        content: ""; position: absolute; inset: 0 auto 0 -45%; width: 35%; transform: skewX(-20deg); pointer-events: none;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .45), transparent);
+    }
+    .motion .btn-glow:hover::after { animation: shine .8s ease-out; }
+    @keyframes shine-pause { 0%, 82% { transform: skewX(-20deg); } 100% { transform: translateX(420%) skewX(-20deg); } }
+    .motion .btn-shine::after { animation: shine-pause 5s ease-in-out infinite; }
+
+    /* Живой свет на синем блоке итогов */
+    .motion .live-glow { position: relative; overflow: hidden; isolation: isolate; }
+    .motion .live-glow::before {
+        content: ""; position: absolute; z-index: -1; left: -10%; top: -40%; width: 65%; height: 150%;
+        background: radial-gradient(closest-side, rgba(147, 197, 253, .55), transparent); animation: glow 9s ease-in-out infinite alternate;
+    }
+
+    .motion .hero-drift { animation: drift 9s ease-out both; }
+    .motion .heartbeat { animation: heartbeat 2.4s ease-in-out infinite; }
+    @media (hover: hover) and (pointer: fine) {
+        .motion [data-tilt] > .tilting { transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .15s ease-out; }
+        .motion [data-tilt] > .tilt { position: relative; }
+        .motion [data-tilt] > .tilt::after {
             content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s;
             background: radial-gradient(260px circle at var(--mx) var(--my), rgba(96, 165, 250, .22), transparent);
         }
-        [data-tilt] > .tilting::after { opacity: 1; }
+        .motion [data-tilt] > .tilting::after { opacity: 1; }
     }
-    @media (prefers-reduced-motion: no-preference) {
-        .motion .reveal:not(.active) { opacity: 0; }
-        .motion .reveal.active { animation: rise .8s cubic-bezier(.2, .7, .2, 1) var(--reveal-delay, 0s) backwards; }
-        .hero-photo { animation: settle 2.4s cubic-bezier(.2, .7, .2, 1) backwards; }
-        .nav-underline { transform-origin: left; animation: underline .6s cubic-bezier(.2, .7, .2, 1) .15s backwards; }
-        .menu-open #mobile-menu a { animation: rise .45s cubic-bezier(.2, .7, .2, 1) backwards; }
-        .menu-open #mobile-menu a:nth-child(2) { animation-delay: .05s; }
-        .menu-open #mobile-menu a:nth-child(3) { animation-delay: .1s; }
-        .menu-open #mobile-menu a:nth-child(4) { animation-delay: .15s; }
-        .menu-open #mobile-menu a:nth-child(5) { animation-delay: .2s; }
-        .btn-glow:active { transform: scale(.97); }
-    }
-    @media (prefers-reduced-motion: reduce) {
-        html { scroll-behavior: auto !important; }
-    }
+    .motion .reveal:not(.active) { opacity: 0; }
+    .motion .reveal.active { animation: rise .8s cubic-bezier(.2, .7, .2, 1) var(--reveal-delay, 0s) backwards; }
+    .motion .hero-photo { animation: settle 2.4s cubic-bezier(.2, .7, .2, 1) backwards; }
+    .motion .nav-underline { transform-origin: left; animation: underline .6s cubic-bezier(.2, .7, .2, 1) .15s backwards; }
+    .motion.menu-open #mobile-menu a { animation: rise .45s cubic-bezier(.2, .7, .2, 1) backwards; }
+    .motion.menu-open #mobile-menu a:nth-child(2) { animation-delay: .05s; }
+    .motion.menu-open #mobile-menu a:nth-child(3) { animation-delay: .1s; }
+    .motion.menu-open #mobile-menu a:nth-child(4) { animation-delay: .15s; }
+    .motion.menu-open #mobile-menu a:nth-child(5) { animation-delay: .2s; }
+    .motion .btn-glow:active { transform: scale(.97); }
+    html:not(.motion), html.lenis { scroll-behavior: auto !important; }
 </style>
 <script>
-    // Без JS или IntersectionObserver класс не ставится, и весь текст просто виден
-    if ('IntersectionObserver' in window) document.documentElement.classList.add('motion');
+    // Все анимации работают только с классом motion. Его нет, если в системе включено «уменьшить движение»
+    // (переопределяется кнопкой в футере) или нет JS: тогда весь текст просто виден.
+    (() => {
+        let choice = null;
+        try { choice = localStorage.getItem('motion'); } catch (err) { /* хранилище запрещено */ }
+        const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const wanted = choice ? choice === 'on' : !calm;
+        if (wanted && 'IntersectionObserver' in window) document.documentElement.classList.add('motion');
+    })();
 
     // Каждое слово в свой span; вложенные цветные span остаются на месте
-    window.splitWords = heading => {
+    window.splitWords = (heading, className = 'word') => {
         let n = 0;
         const walk = node => [...node.childNodes].forEach(child => {
             if (child.nodeType === Node.ELEMENT_NODE) return walk(child);
@@ -81,7 +82,7 @@
             child.replaceWith(...child.data.split(/(\s+)/).filter(Boolean).map(part => {
                 if (!part.trim()) return document.createTextNode(part);
                 const word = document.createElement('span');
-                word.className = 'word';
+                word.className = className;
                 word.style.setProperty('--n', Math.min(n++, 10));
                 word.textContent = part;
                 return word;
@@ -118,15 +119,6 @@
             if (!heading.closest('.reveal')) heading.classList.add('reveal');
         });
         document.querySelectorAll('.reveal:not(.active)').forEach(el => observer.observe(el));
-
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-        const photos = document.querySelectorAll('.hero-photo');
-        if (photos.length) {
-            window.addEventListener('scroll', () => {
-                if (scrollY < innerHeight * 1.5) photos.forEach(photo => { photo.style.translate = `0 ${scrollY * 0.25}px`; });
-            }, { passive: true });
-        }
 
         if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
         document.querySelectorAll('[data-tilt]').forEach(list => {

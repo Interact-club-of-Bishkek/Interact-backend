@@ -1,0 +1,108 @@
+{% load static %}{% comment %} Плавная прокрутка (Lenis) и анимации, которые идут вместе с ней. Подключается из футера.
+   data-scroll="fill"    слова текста проявляются по мере прокрутки
+   data-scroll="grow"    карточка дорастает до полного размера
+   data-scroll="photo"   фото внутри рамки медленно едет
+   data-scroll="strip"   крупная строка едет вбок
+   data-scroll="line"    черта растёт, пока читаешь раздел {% endcomment %}
+<script src="{% static 'js/lenis-1.3.32.min.js' %}"></script>
+<script>
+    (() => {
+        const root = document.documentElement;
+
+        // Выбор на сайте важнее настройки системы, запоминается на устройстве
+        const button = document.getElementById('motion-toggle');
+        const on = root.classList.contains('motion');
+        button.textContent = on ? 'Выключить анимации' : 'Включить анимации';
+        button.addEventListener('click', () => {
+            try { localStorage.setItem('motion', on ? 'off' : 'on'); } catch (err) { return; }
+            location.reload();
+        });
+        if (!on) return;
+
+        // Колесо мыши; на телефоне прокрутка и так плавная. Открытое меню или фото фон не двигают.
+        if (window.Lenis) {
+            const lenis = new Lenis({
+                autoRaf: true,
+                lerp: 0.09,
+                respectReducedMotion: false, // уже решено выше: сюда доходим только с классом motion
+                prevent: node => document.body.style.overflow === 'hidden' || node.classList.contains('chat-window'),
+            });
+            document.addEventListener('click', event => {
+                const link = event.target.closest('a[href^="#"]');
+                const target = link && link.hash && document.getElementById(link.hash.slice(1));
+                if (!target) return;
+                event.preventDefault();
+                history.pushState(null, '', link.hash);
+                const gap = parseFloat(getComputedStyle(target).scrollMarginTop) || 80; // место под шапку
+                lenis.scrollTo(target.getBoundingClientRect().top + scrollY - gap);
+            });
+        }
+
+        const clamp = value => Math.max(0, Math.min(1, value));
+        const all = kind => [...document.querySelectorAll(`[data-scroll="${kind}"]`)];
+        const items = [];
+
+        // enter: 0, когда верх блока у нижнего края экрана, 1 — когда он поднялся на part экрана
+        const enter = (box, part) => clamp((innerHeight - box.top) / (innerHeight * part));
+        // pass: 0, когда блок только показался снизу, 1 — когда ушёл вверх
+        const pass = box => clamp((innerHeight - box.top) / (innerHeight + box.height));
+
+        all('fill').forEach(el => {
+            splitWords(el, 'fill-word');
+            const words = [...el.querySelectorAll('.fill-word')];
+            items.push([el, box => {
+                const lit = enter(box, 0.45) * (words.length + 6);
+                words.forEach((word, i) => { word.style.opacity = 0.3 + 0.7 * clamp((lit - i) / 6); });
+            }]);
+        });
+        all('grow').forEach(el => items.push([el.parentElement, () => {
+            // offsetHeight не меняется от scale, поэтому карточка не дрожит
+            const box = el.getBoundingClientRect();
+            const top = (box.top + box.bottom - el.offsetHeight) / 2;
+            el.style.scale = 0.86 + 0.14 * enter({ top }, 0.5);
+        }]));
+        all('photo').forEach(el => {
+            el.style.scale = 1.25;
+            items.push([el.parentElement, box => { el.style.translate = `0 ${(pass(box) - 0.5) * 20}%`; }]);
+        });
+        all('strip').forEach(el => items.push([el.parentElement, box => {
+            el.style.translate = `${-pass(box) * Math.max(0, el.scrollWidth - innerWidth)}px 0`;
+        }]));
+        all('line').forEach(el => items.push([el.closest('section'), box => {
+            el.style.scale = `${1 + 4 * clamp(-box.top / (box.height - innerHeight))} 1`;
+        }]));
+
+        const ridge = document.getElementById('ridge');
+        const far = ridge.querySelector('.ridge-far');
+        items.push([ridge, box => { far.style.translate = `0 ${(1 - enter(box, 0.8)) * 45}px`; }]);
+
+        // Первый экран: фото отстаёт, текст уходит вверх и тает
+        const photo = document.querySelector('.hero-photo') || document.getElementById('hero-bg');
+        const hero = photo && photo.closest('section');
+        const text = hero && hero.querySelector(':scope > .container');
+        if (hero) {
+            items.push([hero, box => {
+                const gone = clamp(-box.top / box.height);
+                photo.style.translate = `0 ${gone * box.height * 0.25}px`;
+                if (text) {
+                    text.style.translate = `0 ${gone * -60}px`;
+                    text.style.opacity = 1 - clamp(gone * 1.4 - 0.2);
+                }
+            }]);
+        }
+
+        let queued = false;
+        const update = () => {
+            queued = false;
+            // Сначала все размеры, потом все правки, чтобы браузер не пересчитывал страницу на каждом блоке
+            items.map(([el, draw]) => [el.getBoundingClientRect(), draw])
+                .filter(([box]) => box.bottom > -200 && box.top < innerHeight + 200)
+                .forEach(([box, draw]) => draw(box));
+        };
+        const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+        window.addEventListener('scroll', queue, { passive: true });
+        window.addEventListener('resize', queue);
+        window.addEventListener('load', queue);
+        update();
+    })();
+</script>

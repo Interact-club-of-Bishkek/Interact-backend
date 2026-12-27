@@ -25,14 +25,12 @@
         .ridge { height: 150px; margin-top: 56px; }
         .peak-value { font-size: 28px; }
     }
-    @media (prefers-reduced-motion: no-preference) {
-        .motion .peak-body { transform: scaleY(0); transform-origin: bottom; transition: transform 1.1s cubic-bezier(.2, .8, .2, 1) calc(var(--i) * .12s); }
-        .motion .peak-value { opacity: 0; transition: opacity .5s calc(.7s + var(--i) * .12s); }
-        .stars::before, .stars::after { animation: twinkle 3.5s ease-in-out infinite alternate; }
-        .stars::after { animation-delay: -1.8s; animation-duration: 5s; }
-        .motion .ridge.up .peak-body { transform: none; }
-        .motion .ridge.up .peak-value { opacity: 1; }
-    }
+    .motion .peak-body { transform: scaleY(0); transform-origin: bottom; transition: transform 1.1s cubic-bezier(.2, .8, .2, 1) calc(var(--i) * .12s); }
+    .motion .peak-value { opacity: 0; transition: opacity .5s calc(.7s + var(--i) * .12s); }
+    .motion .stars::before, .motion .stars::after { animation: twinkle 3.5s ease-in-out infinite alternate; }
+    .motion .stars::after { animation-delay: -1.8s; animation-duration: 5s; }
+    .motion .ridge.up .peak-body { transform: none; }
+    .motion .ridge.up .peak-value { opacity: 1; }
 </style>
 <footer class="site-footer mt-auto pt-14 md:pt-20 text-white">
     <div class="stars" aria-hidden="true"></div>
@@ -90,6 +88,7 @@
                 <div class="flex flex-wrap gap-x-6 gap-y-2">
                     <a href="{% url 'privacy-html' %}" class="hover:text-white hover:underline underline-offset-4">Политика конфиденциальности</a>
                     <a href="{% url 'terms-html' %}" class="hover:text-white hover:underline underline-offset-4">Условия использования</a>
+                    <button type="button" id="motion-toggle" class="hover:text-white hover:underline underline-offset-4"></button>
                 </div>
             </div>
         </div>
@@ -153,7 +152,7 @@
 
         Promise.all([seen, filled]).then(() => requestAnimationFrame(() => {
             ridge.classList.add('up');
-            if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            if (!document.documentElement.classList.contains('motion')) return;
             ridge.querySelectorAll('.peak-value').forEach((label, i) => {
                 const target = Number(label.textContent);
                 const start = performance.now() + 500 + i * 120;
@@ -167,3 +166,4 @@
         }));
     })();
 </script>
+{% include "main_page/_scroll.html" %}
