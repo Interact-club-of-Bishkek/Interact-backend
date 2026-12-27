@@ -17,6 +17,9 @@ import requests
 DEFAULT_BASE = "https://api.mistral.ai/v1"
 DEFAULT_MODEL = "mistral-small-latest"
 TIMEOUT = 60
+# Запас, чтобы короткий ответ не обрывался на полуслове: у Cloudflare без этого всего 256 токенов.
+# Саму краткость задаёт системный промпт, а не этот предел.
+MAX_TOKENS = 600
 
 
 class AINotConfigured(Exception):
@@ -40,6 +43,7 @@ def ask(system_prompt, user_prompt, temperature=0.3):
         json={
             "model": model,
             "temperature": temperature,
+            "max_tokens": MAX_TOKENS,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
