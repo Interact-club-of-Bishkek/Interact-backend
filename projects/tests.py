@@ -116,7 +116,8 @@ class SharedHeaderFooterTests(TestCase):
         for url, html in pages.items():
             with self.subTest(url=url):
                 self.assertEqual(html.count('id="navbar"'), 1)
-                self.assertEqual(html.count('id="projectsChart"'), 1)
+                self.assertNotIn("{#", html)  # многострочный {# #} Django выводит на страницу как текст
+                self.assertEqual(html.count('id="ridge"'), 1)
                 self.assertEqual(self._block(html, "footer"), self._block(pages["/"], "footer"))
                 self.assertEqual(self._links(html), self._links(pages["/"]))
 
@@ -127,4 +128,4 @@ class SharedHeaderFooterTests(TestCase):
         for url in ["/about/", "/projects/", "/sponsorship/", "/volunteer/"]:
             with self.subTest(url=url):
                 nav = self._block(self.client.get(url).content.decode(), "nav")
-                self.assertEqual(re.findall(r'<a href="([^"]+)" class="[^"]*border-b', nav), [url])
+                self.assertEqual(re.findall(r'<a href="([^"]+)" class="[^"]*">[^<]*<span class="nav-underline', nav), [url])

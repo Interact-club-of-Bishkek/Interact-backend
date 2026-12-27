@@ -40,20 +40,11 @@
         }
     </script>
 
+    {% include "main_page/_motion.html" %}
     <style>
         html { scroll-behavior: smooth; }
         .hide-scroll::-webkit-scrollbar { display: none; }
         .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
-
-        .reveal {
-            opacity: 0;
-            transform: translateY(30px);
-            transition: all 0.8s cubic-bezier(0.5, 0, 0, 1);
-        }
-        .reveal.active {
-            opacity: 1;
-            transform: translateY(0);
-        }
 
         body { -webkit-tap-highlight-color: transparent; }
     </style>
@@ -65,7 +56,7 @@
     <main class="flex-grow pt-[72px] md:pt-[88px]">
         <section class="relative h-[40vh] sm:h-[50vh] md:h-screen flex items-center justify-center overflow-hidden">
             <div class="absolute inset-0 bg-black/30 z-10"></div>
-            <img src="{% static 'img/projects.webp' %}" class="absolute inset-0 w-full h-full object-cover opacity-40" alt="Projects Hero">
+            <img src="{% static 'img/projects.webp' %}" class="absolute inset-0 w-full h-full object-cover opacity-40 hero-photo" alt="Projects Hero">
             <div class="container mx-auto px-6 relative z-20 text-center reveal active">
                 <h1 class="text-5xl md:text-8xl font-header font-bold uppercase mb-4 text-white drop-shadow-lg">Наши Проекты</h1>
                 <p class="max-w-2xl mx-auto text-gray-200 text-sm md:text-lg font-light leading-relaxed">
@@ -96,7 +87,7 @@
                             </div>
                             
                             <div class="-mx-4 px-4 md:mx-0 md:px-0">
-                                <div id="slider-{{ forloop.counter }}" class="flex gap-5 md:gap-8 overflow-x-auto hide-scroll pb-10 snap-x snap-mandatory scroll-smooth items-stretch">
+                                <div id="slider-{{ forloop.counter }}" data-reveal-each class="flex gap-5 md:gap-8 overflow-x-auto hide-scroll pb-10 snap-x snap-mandatory scroll-smooth items-stretch">
                                     
                                     {% for p in projects %}
                                     <div class="w-[280px] sm:w-[320px] flex-shrink-0 snap-center bg-card-dark rounded-[2rem] p-5 flex flex-col cursor-pointer border border-white/5 hover:border-royal-blue/30 transition-all duration-500 group reveal" onclick="location.href='{% url 'project-details-html' slug=p.slug %}'">
@@ -138,20 +129,6 @@
 
     {% include "main_page/_footer.html" %}
 
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            
-            // --- 1. АНИМАЦИИ (OBSERVER) ---
-            const observer = new IntersectionObserver(entries => {
-                entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('active'); });
-            }, { threshold: 0.1 });
-            
-            document.querySelectorAll('.reveal').forEach(r => observer.observe(r));
-
-
-
-        });
-    </script>
 {% include "_newyear.html" %}
 </body>
 </html>

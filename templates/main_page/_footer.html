@@ -1,166 +1,147 @@
-{% load static %}{# Общий футер публичных страниц: меняется здесь, сразу на всех. #}
-<footer class="bg-[#09152E] border-t border-white/10 pt-12 pb-12 mt-auto">
+{% load static %}{% comment %} Общий футер публичных страниц: меняется здесь, сразу на всех.
+   Горный хребет — это итоги года: одна вершина на направление, высота = число проектов. {% endcomment %}
+<style>
+    .site-footer { overflow: hidden; background: linear-gradient(#050505, #0B1B45 60%); }
+    .site-footer a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 4px; }
+    #footer-summary { text-wrap: balance; font-variant-numeric: lining-nums; }
+    .ridge { position: relative; height: 230px; margin-top: 72px; }
+    .ridge-far { position: absolute; left: 0; bottom: 0; width: 100%; height: 78%; fill: #14306F; }
+    .ridge-list { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); }
+    .peak { position: relative; }
+    .peak-body { position: absolute; left: -32%; bottom: -1px; width: 164%; height: calc(var(--h) * 1%); }
+    .peak-body svg { display: block; width: 100%; height: 100%; }
+    .peak:nth-child(3n + 2) .peak-body svg { transform: scaleX(-1); }
+    .peak-value { position: absolute; bottom: calc(100% + 4px); left: 63%; transform: translateX(-50%); font: 700 40px/1 "Cormorant", serif; font-variant-numeric: lining-nums; }
+    .peak:nth-child(3n + 2) .peak-value { left: 37%; }
+    .peak-names { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-size: clamp(8px, 2.5vw, 15px); }
+
+    @media (max-width: 767px) {
+        .ridge { height: 150px; margin-top: 56px; }
+        .peak-value { font-size: 28px; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .motion .peak-body { transform: scaleY(0); transform-origin: bottom; transition: transform 1.1s cubic-bezier(.2, .8, .2, 1) calc(var(--i) * .12s); }
+        .motion .peak-value { opacity: 0; transition: opacity .5s calc(.7s + var(--i) * .12s); }
+        .motion .ridge.up .peak-body { transform: none; }
+        .motion .ridge.up .peak-value { opacity: 1; }
+    }
+</style>
+<footer class="site-footer mt-auto pt-14 md:pt-20 text-white">
     <div class="container mx-auto px-4 md:px-6">
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 md:gap-8 text-center md:text-left items-start">
+        <p id="footer-summary" class="font-header font-bold text-3xl md:text-6xl leading-tight max-w-4xl">Помогаем Бишкеку вместе</p>
+    </div>
 
-            <div class="flex flex-col items-center md:items-start">
-                <div class="flex items-center gap-3 mb-4">
-                    <img src="{% static 'img/logo.png' %}" alt="Interact" class="w-10 h-10 rounded-full">
-                    <span class="font-header font-bold text-lg uppercase leading-tight text-left">Interact Club<br>of Bishkek</span>
-                </div>
-                <p class="text-xs text-gray-400 leading-relaxed mb-4 max-w-xs">Наш клуб — часть международной организации Rotary International. Мы создаем позитивные изменения.</p>
-            </div>
-
-            <div class="flex flex-col items-center md:items-start lg:pl-8 pt-2">
-                <h4 class="text-sm font-bold mb-4 uppercase tracking-wider text-white">Навигация</h4>
-                <div class="flex flex-col gap-3 text-sm text-gray-400">
-                    <a href="{% url 'about-html' %}" class="hover:text-light-blue transition">О нас</a>
-                    <a href="{% url 'projects-list-html' %}" class="hover:text-light-blue transition">Проекты</a>
-                    <a href="{% url 'sponsorship-html' %}" class="hover:text-light-blue transition">Спонсорство</a>
-                    <a href="{% url 'volunteer-html' %}" class="hover:text-light-blue transition">Волонтёрство</a>
-                </div>
-            </div>
-
-            <div class="flex flex-col items-center md:items-start pt-2 w-full">
-                <h4 class="text-sm font-bold mb-6 uppercase tracking-wider text-white text-center md:text-left w-full">Статистика проектов</h4>
-                <div id="chart-loader" class="text-[10px] text-gray-500 animate-pulse">Загрузка графика...</div>
-
-                <div id="chart-container" class="hidden w-full flex items-center justify-center md:justify-start gap-4 lg:gap-5">
-                    <div class="relative w-[110px] h-[110px] flex-shrink-0 drop-shadow-lg">
-                        <canvas id="projectsChart"></canvas>
-                        <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none mt-0.5">
-                            <span id="chart-total-num" class="text-2xl font-bold font-body text-white tracking-tighter leading-none mb-0.5 drop-shadow-md">0</span>
-                            <span class="text-[7px] text-gray-400 uppercase tracking-widest">Всего</span>
-                        </div>
-                    </div>
-
-                    <div class="flex flex-col flex-grow max-w-[180px]">
-                        <div id="chart-legend" class="text-gray-300 w-full mb-3"></div>
-                        <div class="border-t border-white/10 pt-2 flex flex-col w-full">
-                            <span class="text-[8px] text-gray-400 mb-1 uppercase tracking-widest">Собрано средств</span>
-                            <div id="chart-total-amount" class="text-xl font-bold font-body text-light-blue tracking-wide leading-none">
-                                0 <span class="text-[10px] text-gray-500 font-normal">сом</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="flex flex-col items-center md:items-end lg:text-right pt-2">
-                <h4 class="text-sm font-bold mb-4 uppercase tracking-wider text-white">Контакты</h4>
-                <a href="mailto:info@interact-club.kg" class="block text-sm text-light-blue hover:text-white mb-2 transition">info@interact-club.kg</a>
-                <a href="tel:+996557038848" class="block text-xl font-body font-bold text-white tracking-wider mb-5 hover:text-light-blue transition">+996 557 038 848</a>
-
-                <div class="flex gap-3 justify-center md:justify-end">
-                    <a href="https://www.instagram.com/interactbishkek/" target="_blank" rel="noopener noreferrer" class="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center hover:bg-light-blue transition text-white"><i class="fab fa-instagram"></i></a>
-                    <a href="https://t.me/interact_club_kg_bot" target="_blank" rel="noopener noreferrer" class="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center hover:bg-light-blue transition text-white"><i class="fab fa-telegram-plane"></i></a>
-                    <a href="https://tiktok.com/@interactbishkek" target="_blank" rel="noopener noreferrer" class="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center hover:bg-light-blue transition text-white"><i class="fab fa-tiktok"></i></a>
-                </div>
-            </div>
-
+    <div class="ridge" id="ridge" aria-hidden="true">
+        <svg class="ridge-far" viewBox="0 0 1200 100" preserveAspectRatio="none"><path d="M0 100V58L90 30l50 18L250 8l70 34 60-14 110 40L600 20l60 26 50-12 120 34L940 12l80 38 60-16 120 40v26z"/></svg>
+        <div class="ridge-list container mx-auto px-4 md:px-6">
+            <div class="peak" data-peak="fundraising" style="--i:0;--h:62"><div class="peak-body"></div></div>
+            <div class="peak" data-peak="education" style="--i:1;--h:84"><div class="peak-body"></div></div>
+            <div class="peak" data-peak="cultural" style="--i:2;--h:56"><div class="peak-body"></div></div>
+            <div class="peak" data-peak="sport" style="--i:3;--h:74"><div class="peak-body"></div></div>
+            <div class="peak" data-peak="cyber_sport" style="--i:4;--h:50"><div class="peak-body"></div></div>
         </div>
+    </div>
 
-        <div class="border-t border-white/10 mt-12 pt-6 flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] text-gray-500">
-            <p>&copy; 2026 Interact Club of Bishkek. Все права защищены.</p>
-            <div class="flex gap-4">
-                <a href="{% url 'privacy-html' %}" class="hover:text-white transition">Политика конфиденциальности</a>
-                <a href="{% url 'terms-html' %}" class="hover:text-white transition">Условия использования</a>
+    <div class="relative bg-[#1D4ED8]">
+        <div class="container mx-auto px-4 md:px-6 pt-3 pb-24">
+            <div class="peak-names">
+                <span>Фандрайзинг</span><span>Образование</span><span>Культура</span><span>Спорт</span><span>Киберспорт</span>
+            </div>
+
+            <div class="mt-12 md:mt-16 grid gap-10 md:grid-cols-2 lg:grid-cols-12">
+                <div class="md:col-span-2 lg:col-span-5">
+                    <div class="flex items-center gap-3 mb-4">
+                        <img src="{% static 'img/logo.png' %}" alt="" class="w-12 h-12 rounded-full">
+                        <span class="font-header font-bold text-2xl leading-none">Interact Club of Bishkek</span>
+                    </div>
+                    <p class="text-base text-white/90 leading-relaxed max-w-sm mb-6">Молодёжный волонтёрский клуб, часть международной организации Rotary International.</p>
+                    <a href="{% url 'volunteer-html' %}" class="inline-flex items-center h-12 px-7 rounded-xl bg-white text-[#1D4ED8] font-bold hover:bg-blue-100 active:scale-95 transition">Стать волонтёром</a>
+                </div>
+
+                <nav aria-label="Разделы сайта" class="lg:col-span-3 flex flex-col items-start gap-3 text-lg">
+                    <a href="{% url 'about-html' %}" class="hover:underline underline-offset-4">О нас</a>
+                    <a href="{% url 'projects-list-html' %}" class="hover:underline underline-offset-4">Проекты</a>
+                    <a href="{% url 'sponsorship-html' %}" class="hover:underline underline-offset-4">Спонсорство</a>
+                    <a href="{% url 'volunteer-html' %}" class="hover:underline underline-offset-4">Волонтёрство</a>
+                </nav>
+
+                <div class="lg:col-span-4 flex flex-col items-start gap-3">
+                    <a href="tel:+996557038848" class="font-bold text-2xl whitespace-nowrap hover:underline underline-offset-4">+996 557 038 848</a>
+                    <a href="mailto:info@interact-club.kg" class="text-lg hover:underline underline-offset-4">info@interact-club.kg</a>
+                    <div class="flex flex-wrap gap-x-5 gap-y-3 mt-3">
+                        <a href="https://www.instagram.com/interactbishkek/" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2 hover:underline underline-offset-4"><i class="fab fa-instagram text-xl" aria-hidden="true"></i>Instagram</a>
+                        <a href="https://t.me/interact_club_kg_bot" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2 hover:underline underline-offset-4"><i class="fab fa-telegram-plane text-xl" aria-hidden="true"></i>Telegram</a>
+                        <a href="https://tiktok.com/@interactbishkek" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2 hover:underline underline-offset-4"><i class="fab fa-tiktok text-xl" aria-hidden="true"></i>TikTok</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-12 pt-6 border-t border-white/25 flex flex-col md:flex-row justify-between gap-3 text-sm text-white/80">
+                <p>&copy; 2026 Interact Club of Bishkek. Все права защищены.</p>
+                <div class="flex flex-wrap gap-x-6 gap-y-2">
+                    <a href="{% url 'privacy-html' %}" class="hover:text-white hover:underline underline-offset-4">Политика конфиденциальности</a>
+                    <a href="{% url 'terms-html' %}" class="hover:text-white hover:underline underline-offset-4">Условия использования</a>
+                </div>
             </div>
         </div>
     </div>
 </footer>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-    // Итоги года нужны и графику в футере, и цифрам на главной: запрашиваем один раз
+    // Итоги года нужны и горам в футере, и цифрам на главной: запрашиваем один раз
     window.yearResults = fetch('/api/year-results/').then(async response => {
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const data = await response.json();
         return Array.isArray(data) ? data[0] : data;
     });
 
-    window.yearResults.then(res => {
-        if (!res) return;
-
-        const statsData = [
-            { label: 'Фандрайзинг', value: res.fundraising || 0, color: '#3B82F6' },
-            { label: 'Образование', value: res.education || 0, color: '#1D4ED8' },
-            { label: 'Культура', value: res.cultural || 0, color: '#60A5FA' },
-            { label: 'Спорт', value: res.sport || 0, color: '#1E3A8A' },
-            { label: 'Киберспорт', value: res.cyber_sport || 0, color: '#93C5FD' }
-        ];
-
-        const activeStats = statsData.filter(item => item.value > 0);
-        const totalProjects = activeStats.reduce((acc, curr) => acc + curr.value, 0);
-        const totalAmount = res.total_amount ? res.total_amount.toLocaleString('ru-RU') : '0';
-
-        document.getElementById('chart-total-num').innerText = totalProjects;
-        document.getElementById('chart-total-amount').innerHTML = `${totalAmount} <span class="text-[10px] text-gray-500 font-normal ml-0.5">сом</span>`;
-
-        const chartValues = totalProjects > 0 ? activeStats.map(item => item.value) : [1];
-        const chartColors = totalProjects > 0 ? activeStats.map(item => item.color) : ['#1e293b'];
-        const chartLabels = totalProjects > 0 ? activeStats.map(item => item.label) : ['Нет данных'];
-
-        const ctx = document.getElementById('projectsChart').getContext('2d');
-        new Chart(ctx, {
-            type: 'doughnut',
-            data: {
-                labels: chartLabels,
-                datasets: [{
-                    data: chartValues,
-                    backgroundColor: chartColors,
-                    borderWidth: 0,
-                    hoverOffset: 4
-                }]
-            },
-            options: {
-                cutout: '72%',
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        backgroundColor: '#040B16',
-                        titleColor: '#3B82F6',
-                        bodyColor: '#fff',
-                        borderColor: '#1e293b',
-                        borderWidth: 1,
-                        padding: 10,
-                        displayColors: true,
-                        callbacks: {
-                            label: function(context) {
-                                if (totalProjects === 0) return ' Нет проектов';
-                                return ` ${context.label}: ${context.raw}`;
-                            }
-                        }
-                    }
-                }
-            }
+    (() => {
+        const ridge = document.getElementById('ridge');
+        const peaks = [...ridge.querySelectorAll('.peak')];
+        const colors = ['#3B82F6', '#2563EB', '#60A5FA', '#2F6FEF', '#4F93F8'];
+        peaks.forEach((peak, i) => {
+            peak.firstElementChild.innerHTML = `
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                    <path fill="${colors[i]}" d="M0 100L28 48l10 8L58 0l16 38 8-4 18 66z"/>
+                    <path fill="#0B1B45" opacity=".28" d="M58 0l16 38 8-4 18 66H62l5-40-11-18z"/>
+                    <path fill="#fff" d="M58 0l14 33-7-4-4 9-7-10-7.8 5z"/>
+                </svg>`;
         });
 
-        const legendContainer = document.getElementById('chart-legend');
-        if (totalProjects > 0) {
-            let legendHtml = '';
-            activeStats.forEach(item => {
-                legendHtml += `
-                    <div class="flex items-center justify-between w-full mb-1.5">
-                        <div class="flex items-center">
-                            <span class="inline-block w-2 h-2 rounded-full mr-2.5 flex-shrink-0" style="background-color: ${item.color};"></span>
-                            <span class="truncate text-[10px] md:text-[11px]">${item.label}</span>
-                        </div>
-                        <span class="font-bold text-[10px] font-body text-white bg-white/10 px-2 py-0.5 rounded ml-2 leading-none">${item.value}</span>
-                    </div>
-                `;
-            });
-            legendContainer.innerHTML = legendHtml;
-        } else {
-            legendContainer.innerHTML = '<p class="text-center md:text-left text-[10px] text-gray-500 py-1">Пока нет завершенных проектов</p>';
-        }
+        // Сначала высоты, потом подъём: горы вырастают один раз, когда футер виден и данные получены
+        const seen = new Promise(resolve => {
+            if (!('IntersectionObserver' in window)) return resolve();
+            const observer = new IntersectionObserver(entries => {
+                if (!entries.some(e => e.isIntersecting)) return;
+                observer.disconnect();
+                resolve();
+            }, { threshold: 0.3 });
+            observer.observe(ridge);
+        });
 
-        document.getElementById('chart-loader').classList.add('hidden');
-        document.getElementById('chart-container').classList.remove('hidden');
-        document.getElementById('chart-container').classList.add('flex');
-    }).catch(e => {
-        console.error('Stats load error:', e);
-        document.getElementById('chart-loader').innerText = 'Ошибка загрузки графика';
-    });
+        const plural = (n, one, few, many) => {
+            const word = { one, few }[new Intl.PluralRules('ru').select(n)] || many;
+            return `${n.toLocaleString('ru-RU')} ${word}`;
+        };
+
+        const filled = window.yearResults.then(res => {
+            if (!res) return;
+            const values = peaks.map(peak => res[peak.dataset.peak] || 0);
+            const total = values.reduce((a, b) => a + b, 0);
+            if (!total) return;
+            const max = Math.max(...values);
+            peaks.forEach((peak, i) => {
+                peak.style.setProperty('--h', 22 + 78 * values[i] / max);
+                const label = document.createElement('span');
+                label.className = 'peak-value';
+                label.textContent = values[i];
+                peak.firstElementChild.after(label);
+                label.style.bottom = `calc(${22 + 78 * values[i] / max}% + 4px)`;
+            });
+            document.querySelectorAll('.peak-names span').forEach((name, i) => name.setAttribute('aria-label', `${name.textContent}: ${values[i]}`));
+            const amount = res.total_amount ? ` и собрали ${Number(res.total_amount).toLocaleString('ru-RU')} сом` : '';
+            document.getElementById('footer-summary').textContent = `За год провели ${plural(total, 'проект', 'проекта', 'проектов')}${amount}`;
+        }).catch(e => console.error('Stats load error:', e)); // без данных остаются просто горы
+
+        Promise.all([seen, filled]).then(() => requestAnimationFrame(() => ridge.classList.add('up')));
+    })();
 </script>

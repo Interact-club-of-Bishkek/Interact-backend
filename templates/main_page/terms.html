@@ -33,18 +33,9 @@
         }
     </script>
 
+    {% include "main_page/_motion.html" %}
     <style>
         html { scroll-behavior: smooth; }
-        
-        .reveal {
-            opacity: 0;
-            transform: translateY(30px);
-            transition: all 0.8s cubic-bezier(0.5, 0, 0, 1);
-        }
-        .reveal.active {
-            opacity: 1;
-            transform: translateY(0);
-        }
         
         body { -webkit-tap-highlight-color: transparent; }
 
@@ -157,18 +148,6 @@
 
     {% include "main_page/_footer.html" %}
 
-    <script>
-        document.addEventListener('DOMContentLoaded', async () => {
-            
-
-
-            const observer = new IntersectionObserver(entries => {
-                entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('active'); });
-            }, { threshold: 0.1 });
-            document.querySelectorAll('.reveal').forEach(r => observer.observe(r));
-
-        });
-    </script>
 {% include "_newyear.html" %}
 </body>
 </html>

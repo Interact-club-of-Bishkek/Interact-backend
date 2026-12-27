@@ -1,0 +1,56 @@
+{% comment %} Анимации публичных страниц. Подключается в <head>: скрытые до прокрутки блоки не должны успеть мелькнуть.
+   class="reveal"            блок поднимается, когда до него докрутили
+   data-reveal-each          то же для каждого вложенного элемента по очереди, включая загруженные позже по API
+   class="reveal active"     появляется сразу при открытии страницы
+   class="hero-photo"        фото в шапке раздела плавно встаёт на место {% endcomment %}
+<style>
+    @keyframes rise { from { opacity: 0; transform: translateY(32px); } }
+    @keyframes settle { from { transform: scale(1.12); } }
+    @keyframes underline { from { transform: scaleX(0); } }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .motion .reveal:not(.active) { opacity: 0; }
+        .motion .reveal.active { animation: rise .8s cubic-bezier(.2, .7, .2, 1) var(--reveal-delay, 0s) backwards; }
+        .hero-photo { animation: settle 2.4s cubic-bezier(.2, .7, .2, 1) backwards; }
+        .nav-underline { transform-origin: left; animation: underline .6s cubic-bezier(.2, .7, .2, 1) .15s backwards; }
+        .menu-open #mobile-menu a { animation: rise .45s cubic-bezier(.2, .7, .2, 1) backwards; }
+        .menu-open #mobile-menu a:nth-child(2) { animation-delay: .05s; }
+        .menu-open #mobile-menu a:nth-child(3) { animation-delay: .1s; }
+        .menu-open #mobile-menu a:nth-child(4) { animation-delay: .15s; }
+        .menu-open #mobile-menu a:nth-child(5) { animation-delay: .2s; }
+        .btn-glow:active { transform: scale(.97); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto !important; }
+    }
+</style>
+<script>
+    // Без JS или IntersectionObserver класс не ставится, и весь текст просто виден
+    if ('IntersectionObserver' in window) document.documentElement.classList.add('motion');
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (!document.documentElement.classList.contains('motion')) return;
+
+        const observer = new IntersectionObserver(entries => {
+            let order = 0; // появившиеся вместе выходят друг за другом
+            entries.forEach(entry => {
+                const passed = entry.boundingClientRect.bottom < 0;
+                if (!entry.isIntersecting && !passed) return;
+                if (!passed) entry.target.style.setProperty('--reveal-delay', Math.min(order++, 6) * 0.09 + 's');
+                entry.target.classList.add('active');
+                observer.unobserve(entry.target);
+            });
+        }, { rootMargin: '0px 0px -6% 0px' });
+
+        document.querySelectorAll('[data-reveal-each]').forEach(list => {
+            const add = item => {
+                if (item.nodeType !== Node.ELEMENT_NODE) return;
+                item.classList.add('reveal');
+                observer.observe(item);
+            };
+            [...list.children].forEach(add);
+            new MutationObserver(changes => changes.forEach(c => c.addedNodes.forEach(add))).observe(list, { childList: true });
+        });
+        document.querySelectorAll('.reveal:not(.active)').forEach(el => observer.observe(el));
+    });
+</script>

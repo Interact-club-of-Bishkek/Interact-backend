@@ -51,20 +51,11 @@
         }
     </script>
 
+    {% include "main_page/_motion.html" %}
     <style>
         html { scroll-behavior: smooth; }
         .hide-scroll::-webkit-scrollbar { display: none; }
         .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
-
-        .reveal {
-            opacity: 0;
-            transform: translateY(30px);
-            transition: all 0.8s cubic-bezier(0.5, 0, 0, 1);
-        }
-        .reveal.active {
-            opacity: 1;
-            transform: translateY(0);
-        }
 
         .accordion-content {
             transition: max-height 0.3s ease-out, opacity 0.3s ease;
@@ -86,7 +77,7 @@
     <main class="flex-grow pt-[72px] md:pt-[88px]">
         <section class="relative h-[40vh] sm:h-[50vh] md:h-screen flex items-center justify-center overflow-hidden">
             <div class="absolute inset-0 bg-black/60 z-10"></div>
-            <img src="{% static 'img/board.webp' %}" class="absolute inset-0 w-full h-full object-cover  opacity-50" alt="Team">
+            <img src="{% static 'img/board.webp' %}" class="absolute inset-0 w-full h-full object-cover opacity-50 hero-photo" alt="Team">
             <div class="container mx-auto px-6 relative z-20 text-center reveal active">
                 <h1 class="text-5xl md:text-8xl font-header font-bold uppercase mb-4 text-white drop-shadow-lg">О нас</h1>
                 <p class="max-w-2xl mx-auto text-gray-200 text-sm md:text-lg font-light leading-relaxed">
@@ -162,7 +153,7 @@
                     </div>
                 </div>
                 
-                <div id="team-container" class="flex gap-4 md:gap-6 overflow-x-auto hide-scroll snap-x pb-10 reveal">
+                <div id="team-container" class="flex gap-4 md:gap-6 overflow-x-auto hide-scroll snap-x pb-10" data-reveal-each>
                     <div class="text-gray-500 text-sm">Загрузка команды...</div>
                 </div>
             </div>
@@ -178,7 +169,7 @@
                         </p>
                     </div>
                     
-                    <div class="grid grid-cols-1 sm:grid-cols-2 border-t border-l border-white/10 reveal">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 border-t border-l border-white/10" data-reveal-each>
                         <div class="p-6 md:p-8 border-r border-b border-white/10 hover:bg-white/5 transition group cursor-default">
                             <div class="text-royal-blue text-2xl md:text-3xl mb-4"><i class="fas fa-hand-holding-dollar"></i></div>
                             <h4 class="text-lg md:text-xl font-bold mb-2 md:mb-3 group-hover:text-light-blue transition font-header text-white">Финансовая поддержка</h4>
@@ -336,11 +327,6 @@
             if(leftBtn) leftBtn.onclick = () => teamScroll.scrollBy({ left: -320, behavior: 'smooth' });
             if(rightBtn) rightBtn.onclick = () => teamScroll.scrollBy({ left: 320, behavior: 'smooth' });
 
-            // Анимации при скролле (Reveal)
-            const observer = new IntersectionObserver(entries => {
-                entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('active'); });
-            }, { threshold: 0.1 });
-            document.querySelectorAll('.reveal').forEach(r => observer.observe(r));
             
         });
 

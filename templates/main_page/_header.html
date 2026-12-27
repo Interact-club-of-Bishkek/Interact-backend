@@ -20,10 +20,10 @@
         </a>
 
         <nav class="hidden lg:flex items-center gap-8">
-            <a href="{% url 'about-html' %}" class="text-base font-medium {% if page == 'about-html' %}text-light-blue border-b border-light-blue pb-1{% else %}hover:text-light-blue transition{% endif %}">О нас</a>
-            <a href="{% url 'projects-list-html' %}" class="text-base font-medium {% if page == 'projects-list-html' or page == 'project-details-html' %}text-light-blue border-b border-light-blue pb-1{% else %}hover:text-light-blue transition{% endif %}">Проекты</a>
-            <a href="{% url 'sponsorship-html' %}" class="text-base font-medium {% if page == 'sponsorship-html' %}text-light-blue border-b border-light-blue pb-1{% else %}hover:text-light-blue transition{% endif %}">Спонсорство</a>
-            <a href="{% url 'volunteer-html' %}" class="text-base font-medium {% if page == 'volunteer-html' %}text-light-blue border-b border-light-blue pb-1{% else %}hover:text-light-blue transition{% endif %}">Волонтёрство</a>
+            <a href="{% url 'about-html' %}" class="text-base font-medium {% if page == 'about-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">О нас{% if page == 'about-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
+            <a href="{% url 'projects-list-html' %}" class="text-base font-medium {% if page == 'projects-list-html' or page == 'project-details-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">Проекты{% if page == 'projects-list-html' or page == 'project-details-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
+            <a href="{% url 'sponsorship-html' %}" class="text-base font-medium {% if page == 'sponsorship-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">Спонсорство{% if page == 'sponsorship-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
+            <a href="{% url 'volunteer-html' %}" class="text-base font-medium {% if page == 'volunteer-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">Волонтёрство{% if page == 'volunteer-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
         </nav>
 
         <div class="flex items-center gap-3 md:gap-4">
@@ -66,6 +66,7 @@
 
         function setMenu(open) {
             isOpen = open;
+            document.documentElement.classList.toggle('menu-open', open);
             clearTimeout(hideTimer);
             if (open) {
                 mobileMenu.classList.remove('hidden');

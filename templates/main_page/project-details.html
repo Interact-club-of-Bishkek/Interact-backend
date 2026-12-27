@@ -46,6 +46,7 @@
         }
     </script>
 
+    {% include "main_page/_motion.html" %}
     <style>
         html { scroll-behavior: smooth; }
         
@@ -60,16 +61,6 @@
             transform: translateY(0);
         }
 
-        .reveal {
-            opacity: 0;
-            transform: translateY(30px);
-            transition: all 0.8s cubic-bezier(0.5, 0, 0, 1);
-        }
-        .reveal.active {
-            opacity: 1;
-            transform: translateY(0);
-        }
-        
         body { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
@@ -236,17 +227,6 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            
-
-
-            // Анимация появления блоков с классом .reveal
-            const observer = new IntersectionObserver(entries => {
-                entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('active'); });
-            }, { threshold: 0.1 });
-            
-            document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
-
-
             // --- 1. КНОПКА КОПИРОВАНИЯ ССЫЛКИ ---
             const shareLinkBtn = document.getElementById('share-link-btn');
             if (shareLinkBtn) {

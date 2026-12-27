@@ -65,20 +65,11 @@
         }
     </script>
 
+    {% include "main_page/_motion.html" %}
     <style>
         html { scroll-behavior: smooth; }
         .hide-scroll::-webkit-scrollbar { display: none; }
         .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
-
-        .reveal {
-            opacity: 0;
-            transform: translateY(30px);
-            transition: all 0.8s cubic-bezier(0.5, 0, 0, 1);
-        }
-        .reveal.active {
-            opacity: 1;
-            transform: translateY(0);
-        }
 
         .accordion-content {
             transition: max-height 0.3s ease-out, opacity 0.3s ease;
@@ -246,7 +237,7 @@
                 </div>
                 
                 <div class="-mx-4 px-4 md:mx-0 md:px-0 relative">
-                    <div id="projects-scroll" class="flex gap-4 md:gap-6 overflow-x-auto hide-scroll pb-10 snap-x snap-mandatory scroll-smooth items-stretch">
+                    <div id="projects-scroll" data-reveal-each class="flex gap-4 md:gap-6 overflow-x-auto hide-scroll pb-10 snap-x snap-mandatory scroll-smooth items-stretch">
                         <div class="w-full text-center py-20 text-gray-500 font-medium tracking-wider uppercase text-xs flex flex-col items-center">
                             <i class="fas fa-spinner fa-spin text-3xl text-royal-blue mb-4"></i>
                             Загрузка проектов...
@@ -267,7 +258,7 @@
                     <div class="w-12 h-1 md:w-16 bg-royal-blue rounded-full mx-auto md:mx-0"></div>
                 </div>
 
-                <div class="lg:col-span-7 flex flex-col gap-4 md:gap-6 reveal">
+                <div class="lg:col-span-7 flex flex-col gap-4 md:gap-6" data-reveal-each>
                     
                     <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-6 flex flex-col sm:flex-row gap-5 md:gap-6 items-start hover:bg-white/10 transition-colors duration-300">
                         <div class="w-full sm:w-32 md:w-40 aspect-video sm:aspect-square rounded-xl overflow-hidden flex-shrink-0 bg-gray-800 border border-white/10">
@@ -357,7 +348,7 @@
             <div class="container mx-auto px-4 md:px-6 reveal">
                 <div class="bg-white text-black rounded-3xl p-6 md:p-16 shadow-2xl relative">
                     <h2 class="text-3xl md:text-6xl font-header font-bold mb-8 md:mb-12 text-center md:text-left">Ценности и миссия</h2>
-                    <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-8 md:gap-10">
+                    <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-8 md:gap-10" data-reveal-each>
                         <div class="space-y-1 md:space-y-2 text-center md:text-left">
                             <h3 class="text-lg md:text-xl font-bold font-body">Сострадание</h3>
                             <p class="text-gray-600 text-sm leading-relaxed">Мы заботимся о людях и стремимся поддержать каждого.</p>
@@ -383,7 +374,7 @@
                     <h2 class="text-3xl md:text-5xl font-header font-bold text-white">Наши партнеры</h2>
                 </div>
                 
-                <div id="partners-container" class="flex flex-wrap justify-center items-center md:grid md:grid-cols-5 md:justify-items-center gap-8 md:gap-y-12 opacity-0 transition-opacity duration-500 min-h-[100px] max-w-5xl mx-auto">
+                <div id="partners-container" data-reveal-each class="flex flex-wrap justify-center items-center md:grid md:grid-cols-5 md:justify-items-center gap-8 md:gap-y-12 opacity-0 transition-opacity duration-500 min-h-[100px] max-w-5xl mx-auto">
                     <div class="text-gray-500 text-sm md:col-span-5 text-center">Загрузка партнеров...</div>
                 </div>
                 
@@ -393,7 +384,7 @@
         <section class="py-12 md:py-20 bg-black text-white">
             <div class="container mx-auto px-4 md:px-6 reveal">
                 <h2 class="text-3xl md:text-6xl font-header font-bold text-center mb-8 md:mb-12">Вопросы</h2>
-                <div id="faq-container" class="max-w-4xl mx-auto space-y-2">
+                <div id="faq-container" data-reveal-each class="max-w-4xl mx-auto space-y-2">
                     {% include "main_page/_faq.html" %}
                 </div>
             </div>
@@ -767,12 +758,6 @@
 
 
 
-            const observer = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) entry.target.classList.add('active');
-                });
-            }, { threshold: 0.1 });
-            document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
 
             const sliderProjects = document.getElementById('projects-scroll');
             const leftBtn = document.getElementById('slide-left');

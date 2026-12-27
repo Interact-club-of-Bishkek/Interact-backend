@@ -51,20 +51,11 @@
         }
     </script>
 
+    {% include "main_page/_motion.html" %}
     <style>
         html { scroll-behavior: smooth; }
         .hide-scroll::-webkit-scrollbar { display: none; }
         .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
-
-        .reveal {
-            opacity: 0;
-            transform: translateY(30px);
-            transition: all 0.8s cubic-bezier(0.5, 0, 0, 1);
-        }
-        .reveal.active {
-            opacity: 1;
-            transform: translateY(0);
-        }
 
         .amount-btn.active {
             background-color: #2563EB;
@@ -109,11 +100,11 @@
 
             <!-- Фоновое изображение -->
             <img src="{% static 'img/sponsor.webp' %}" 
-                class="absolute inset-0 w-full h-full object-cover opacity-40"
+                class="absolute inset-0 w-full h-full object-cover opacity-40 hero-photo"
                 alt="Charity Support">
 
             <!-- Контент -->
-            <div class="container mx-auto px-4 md:px-6 relative z-20 text-center">
+            <div class="container mx-auto px-4 md:px-6 relative z-20 text-center reveal active">
                 <h1 class="text-3xl xs:text-4xl sm:text-5xl md:text-7xl font-header font-bold uppercase mb-4 text-white drop-shadow-lg break-words">
                     Благотворителям
                 </h1>
@@ -173,7 +164,7 @@
 
             <div class="reveal">
                 <h2 class="text-3xl md:text-5xl font-header font-bold text-center mb-12 md:mb-16 uppercase">Часто задаваемые вопросы</h2>
-                <div id="faq-api-container" class="space-y-2 max-w-4xl mx-auto">
+                <div id="faq-api-container" data-reveal-each class="space-y-2 max-w-4xl mx-auto">
                     <p class="text-center text-gray-500 animate-pulse">Загрузка вопросов...</p>
                 </div>
             </div>
@@ -228,10 +219,6 @@
 
             loadFAQ();
 
-            const observer = new IntersectionObserver(entries => {
-                entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('active'); });
-            }, { threshold: 0.1 });
-            document.querySelectorAll('.reveal').forEach(r => observer.observe(r));
         });
 
         function toggleAccordion(el) {
