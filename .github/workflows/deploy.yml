@@ -26,8 +26,23 @@ jobs:
             exit 1
           fi
           mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
+          # Ключ часто вставляют с телефона, где теряются переносы строк или появляются пробелы,
+          # поэтому собираем его заново. Подходит и ключ одной строкой: base64 -w0 <файл ключа>.
+          key="$DEPLOY_SSH_KEY"
+          case "$key" in
+            *BEGIN*) ;;
+            *) key="$(printf '%s' "$key" | tr -d '[:space:]' | base64 -d 2>/dev/null | tr -d '\0' || true)" ;;
+          esac
+          body="$(printf '%s' "$key" | tr -d '[:space:]' \
+            | sed -n 's/.*BEGINOPENSSHPRIVATEKEY-*\([A-Za-z0-9+/=]*\)-*ENDOPENSSHPRIVATEKEY.*/\1/p')"
+          (umask 077
+           { echo "-----BEGIN OPENSSH PRIVATE KEY-----"
+             printf '%s\n' "$body" | fold -w 70
+             echo "-----END OPENSSH PRIVATE KEY-----"; } > ~/.ssh/deploy_key)
+          if ! ssh-keygen -y -P '' -f ~/.ssh/deploy_key > /dev/null 2>&1; then
+            echo "::error::DEPLOY_SSH_KEY вставлен не полностью или это не тот ключ (символов: ${#DEPLOY_SSH_KEY})"
+            exit 1
+          fi
           echo "147.45.107.186 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAxzfRM/rWb+ROa7DK8FPD97dYf28FULodAZLYRdLFrZ" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
               -o ServerAliveInterval=30 root@147.45.107.186 deploy
