@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 from django.utils import timezone
 import io
 import os
-import random
 from decimal import Decimal, InvalidOperation
 from django.db import models
 import json
@@ -50,6 +49,7 @@ from projects.models import Project, TeamMember
 from directions.models import VolunteerDirection
 from commands.models import Command
 from .models import recalc_points_for
+from .distribution import MAX_WISHES, distribute_evenly, save_wishes, wishes_of
 from .points_excel import points_workbook
 from .models import (
     approved_points_subquery,
@@ -169,21 +169,23 @@ def volunteer_direction_preferences(request):
     if request.method == 'GET':
         return Response({
             "is_open": settings.is_direction_selection_open,
-            "preferred": list(request.user.preferred_directions.values_list('id', flat=True))
+            "preferred": wishes_of([request.user])[request.user.pk]
         })
 
     if not settings.is_direction_selection_open:
         return Response({"error": "Выбор направлений сейчас закрыт."}, status=403)
 
-    direction_ids = request.data.get('directions', [])
-    
-    if len(direction_ids) > 4:
-        return Response({"error": "Можно выбрать максимум 4 направления."}, status=400)
+    existing = set(VolunteerDirection.objects.values_list('id', flat=True))
+    required = min(MAX_WISHES, len(existing))
+    direction_ids = request.data.get('directions')
+    if not isinstance(direction_ids, list) or not all(type(d) is int and d in existing for d in direction_ids):
+        return Response({"error": "Не удалось прочитать выбранные направления. Обновите страницу."}, status=400)
+    if len(direction_ids) != required or len(set(direction_ids)) != required:
+        return Response({"error": f"Нужно выбрать разных направлений: {required}."}, status=400)
 
-    valid_ids = VolunteerDirection.objects.filter(id__in=direction_ids).values_list('id', flat=True)
-    request.user.preferred_directions.set(valid_ids)
-    
-    return Response({"message": "Ваши предпочтения успешно сохранены!", "saved": valid_ids})
+    save_wishes(request.user, direction_ids)
+
+    return Response({"message": "Ваши предпочтения успешно сохранены!", "saved": direction_ids})
 
 class VolunteerActivityViewSet(viewsets.ModelViewSet):
     queryset = ActivitySubmission.objects.all()
@@ -970,6 +972,17 @@ class EquityPanelView(TemplateView):
 # ==========================================
 # ЛОГИКА ПРИСТАВА БАЗ (РАСПРЕДЕЛЕНИЕ)
 # ==========================================
+def distribution_rows(volunteers, wishes, assigned):
+    """Строки для доски пристава: кто, куда назначен и что выбирал (от самого желанного)."""
+    names = dict(VolunteerDirection.objects.values_list('id', 'name'))
+    return [{
+        "volunteer_id": v.id,
+        "volunteer_name": v.name or v.login,
+        "assigned_direction_id": assigned[v.id],
+        "preferred_directions": [names[d] for d in wishes[v.id] if d in names],
+    } for v in volunteers]
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def generate_auto_distribution(request):
@@ -977,54 +990,18 @@ def generate_auto_distribution(request):
         return Response({"error": "Нет прав"}, status=403)
 
     volunteers = list(Volunteer.objects.filter(is_active=True, role='volunteer'))
-    directions = list(VolunteerDirection.objects.all())
-    
-    if not directions:
+    direction_ids = list(VolunteerDirection.objects.values_list('id', flat=True))
+
+    if not direction_ids:
         return Response({"error": "Нет направлений в базе"}, status=400)
 
-    target_capacity = (len(volunteers) // len(directions)) + 1 
-    
-    direction_counts = {d.id: 0 for d in directions}
-    final_mapping = {} 
-    unassigned_volunteers = volunteers[:]
-    
-    random.shuffle(unassigned_volunteers)
-
-    for priority_index in range(4):
-        still_unassigned = []
-        for vol in unassigned_volunteers:
-            prefs = list(vol.preferred_directions.all()) 
-            
-            assigned = False
-            if priority_index < len(prefs):
-                chosen_dir = prefs[priority_index]
-                if direction_counts[chosen_dir.id] < target_capacity:
-                    final_mapping[vol.id] = chosen_dir.id
-                    direction_counts[chosen_dir.id] += 1
-                    assigned = True
-            
-            if not assigned:
-                still_unassigned.append(vol)
-        
-        unassigned_volunteers = still_unassigned
-
-    for vol in unassigned_volunteers:
-        emptiest_dir_id = min(direction_counts, key=direction_counts.get)
-        final_mapping[vol.id] = emptiest_dir_id
-        direction_counts[emptiest_dir_id] += 1
-
-    distribution_result = []
-    all_vols = Volunteer.objects.filter(is_active=True, role='volunteer')
-    for v in all_vols:
-        distribution_result.append({
-            "volunteer_id": v.id,
-            "volunteer_name": v.name or v.login,
-            "assigned_direction_id": final_mapping.get(v.id)
-        })
+    wishes = wishes_of(volunteers)
+    assigned = distribute_evenly(wishes, direction_ids)
+    people = list(assigned.values())
 
     return Response({
-        "distribution": distribution_result, 
-        "counts": direction_counts
+        "distribution": distribution_rows(volunteers, wishes, assigned),
+        "counts": {d: people.count(d) for d in direction_ids}
     })
 
 @api_view(['GET'])
@@ -1143,28 +1120,16 @@ def apply_distribution(request):
         return Response({"error": "Нет прав"}, status=403)
 
     if request.method == 'GET':
-        # prefetch_related ускорит работу, доставая все направления разом
-        volunteers = Volunteer.objects.filter(
+        volunteers = list(Volunteer.objects.filter(
             is_active=True, role='volunteer'
-        ).prefetch_related('preferred_directions', 'direction')
-        
-        dist = []
+        ).prefetch_related('direction'))
+
+        # Сохранённый черновик важнее текущего направления
+        assigned = {}
         for vol in volunteers:
-            if vol.draft_direction:
-                dir_id = vol.draft_direction.id
-            else:
-                dir_id = vol.direction.first().id if vol.direction.exists() else ''
-                
-            # Собираем названия выбранных направлений
-            prefs = list(vol.preferred_directions.values_list('name', flat=True))
-            
-            dist.append({
-                "volunteer_id": vol.id,
-                "volunteer_name": vol.name or vol.login,
-                "assigned_direction_id": dir_id,
-                "preferred_directions": prefs  
-            })
-        return Response({"distribution": dist})
+            current = [d.id for d in vol.direction.all()]
+            assigned[vol.id] = vol.draft_direction_id or (current[0] if current else '')
+        return Response({"distribution": distribution_rows(volunteers, wishes_of(volunteers), assigned)})
 
     action = request.data.get('action') 
     mapping = request.data.get('mapping', [])

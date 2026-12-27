@@ -2,6 +2,7 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate
 from .models import Attendance, Volunteer, ActivityTask, ActivitySubmission, Recruitment, RecruitmentQuestion, RecruitmentApplication, RecruitmentAttachment
 from directions.models import VolunteerDirection
+from interact.permissions import is_management
 from commands.models import Command
 from commands.serializers import QuestionSerializer
 
@@ -127,6 +128,17 @@ class VolunteerSerializer(serializers.ModelSerializer):
             'login',
             'yellow_card_count',
         ]
+
+    def validate(self, attrs):
+        # Новичок сам выбирает первое направление, дальше его меняет только администрация или распределение.
+        # Лишнее поле просто пропускаем, чтобы остальной профиль сохранился.
+        request = self.context.get('request')
+        if self.instance is not None and 'direction' in attrs and not is_management(getattr(request, 'user', None)):
+            if self.instance.direction.exists():
+                attrs.pop('direction')
+            elif len(attrs['direction']) > 1:
+                raise serializers.ValidationError({"direction": ["Можно выбрать только одно направление."]})
+        return attrs
 
     def validate_email(self, value):
         value = (value or "").strip().lower()

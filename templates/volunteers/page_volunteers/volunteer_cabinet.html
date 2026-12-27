@@ -206,7 +206,7 @@
                     <i class="fas fa-user-astronaut text-2xl"></i>
                 </div>
                 <h3 class="font-black text-main text-2xl uppercase tracking-wider mb-2">Добро пожаловать!</h3>
-                <p class="text-muted text-sm font-bold">Чтобы продолжить работу, заполните профиль и выберите направления.</p>
+                <p class="text-muted text-sm font-bold">Чтобы продолжить работу, заполните профиль.</p>
             </div>
             
             <div class="space-y-5">
@@ -228,8 +228,8 @@
                     <input type="file" id="obPhoto" class="input-smooth p-3 text-sm" accept="image/*" onchange="validateOnboarding()">
                 </div>
                 
-                <div class="pt-2 border-t border-soft ob-volunteer-only">
-                    <label class="text-xs font-bold text-muted uppercase tracking-widest block mb-3 ml-2">Выберите направления (<span id="obPrefCounter">0</span>) <span class="text-red-500">*</span></label>
+                <div id="obDirectionBlock" class="pt-2 border-t border-soft">
+                    <label class="text-xs font-bold text-muted uppercase tracking-widest block mb-3 ml-2">Выберите направление <span class="text-red-500">*</span></label>
                     <div id="obPrefOptions" class="flex flex-wrap gap-3"></div>
                 </div>
 
@@ -451,7 +451,7 @@
                     <div class="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-6">
                         <div>
                             <h2 class="text-2xl font-black text-main uppercase tracking-tight flex items-center gap-3"><span id="t-prefTitle">Выбор направлений</span></h2>
-                            <p class="text-sm text-muted mt-2 font-semibold"><span id="t-prefDesc">Выберите ровно 4 направления:</span> <span class="text-yellow-600 font-black bg-yellow-500/10 px-3 py-1 rounded-lg ml-2 border border-yellow-500/20"><span id="prefCounter">0</span> / 4</span></p>
+                            <p class="text-sm text-muted mt-2 font-semibold"><span id="t-prefDesc">Выберите 4 направления по порядку, первое самое желанное:</span> <span class="text-yellow-600 font-black bg-yellow-500/10 px-3 py-1 rounded-lg ml-2 border border-yellow-500/20"><span id="prefCounter">0</span> / <span id="prefTotal">4</span></span></p>
                         </div>
                         <button onclick="savePreferences()" id="btnSavePref" class="bg-yellow-500 hover:bg-yellow-400 text-white font-black uppercase py-3.5 px-8 rounded-2xl transition shadow-[0_5px_15px_rgba(234,179,8,0.3)] shrink-0 whitespace-nowrap active:scale-95"><span id="t-prefSave">Сохранить</span></button>
                     </div>
@@ -838,8 +838,8 @@
                 saveSuccess: "Сохранено!", saveErr: "Ошибка сохранения",
                 logout: "Выход", installApp: "Установить приложение", cancel: "Удалить",
                 cancelConfirm: "Вы уверены, что хотите отменить этот отчет?", cancelSuccess: "Удалено",
-                prefTitle: "Выбор направлений", prefDesc: "Выберите ровно 4 направления:",
-                prefMax: "Лимит: 4 направления", prefSave: "Сохранить",
+                prefTitle: "Выбор направлений", prefDesc: "Выберите 4 направления по порядку, первое самое желанное:",
+                prefMax: "Лимит: 4 направления", prefMore: "Выберите ещё направлений:", prefSave: "Сохранить",
                 prefSavedToast: "Сохранено!", closedMsg: "Прием отчетов закрыт. Ожидайте.", deadlineMsg: "Отчёты принимаются до",
                 navStats: "Статистика", statsSub: "Аналитика", statsTitle: "Моя Статистика", statCompleted: "Выполнено заданий", statPending: "Отчетов в ожидании", statEarned: "Всего баллов",
             },
@@ -866,8 +866,8 @@
                 saveSuccess: "Saved!", saveErr: "Save Error",
                 logout: "Logout", installApp: "Install the app", cancel: "Delete",
                 cancelConfirm: "Confirm report deletion.", cancelSuccess: "Deleted",
-                prefTitle: "Directions", prefDesc: "Select 4 directions:",
-                prefMax: "Limit: 4 directions", prefSave: "Save",
+                prefTitle: "Directions", prefDesc: "Select 4 directions in order, most wanted first:",
+                prefMax: "Limit: 4 directions", prefMore: "Directions left to choose:", prefSave: "Save",
                 prefSavedToast: "Saved!", closedMsg: "System locked. Standby.", deadlineMsg: "Reports are accepted until",
                 navStats: "Statistics", statsSub: "Analytics", statsTitle: "My Statistics", statCompleted: "Completed Tasks", statPending: "Pending Reports", statEarned: "Total Points Earned",
             }
@@ -1204,6 +1204,7 @@
         }
 
         let obEmailOnly = false; // true: окно просит только email (для не-волонтёров)
+        let obAskDirection = false; // true: у новичка ещё нет ни направления, ни желаний
         let obPreferredDirs = null; // Храним одно выбранное направление (число или null)
         
         function checkOnboarding(user, prefData) {
@@ -1218,6 +1219,8 @@
             // Для не-волонтёров окно показываем только если нет почты, и только с полем email
             document.querySelectorAll('#onboardingModal .ob-volunteer-only').forEach(el => el.classList.toggle('hidden', !isVolunteer));
             obEmailOnly = !isVolunteer;
+            obAskDirection = false;
+            document.getElementById('obDirectionBlock').classList.add('hidden');
             if (!isVolunteer && !hasEmail) {
                 modal.classList.add('open');
                 document.body.style.overflow = 'hidden';
@@ -1248,11 +1251,10 @@
                 document.getElementById('obPhone').value = user.phone_number || "";
                 document.getElementById('obEmail').value = user.email || "";
                 
-                // Берем первое попавшееся направление как текущее выбранное
-                const existingPrefs = (prefData.preferred && prefData.preferred.length > 0) 
-                    ? prefData.preferred 
-                    : (user.direction || []);
-                obPreferredDirs = existingPrefs.length > 0 ? existingPrefs[0] : null;
+                // Направление спрашиваем только у новичка. Уже сделанный выбор окно не трогает
+                obAskDirection = !hasPrefs;
+                obPreferredDirs = null;
+                document.getElementById('obDirectionBlock').classList.toggle('hidden', !obAskDirection);
                 
                 renderObPreferences();
                 validateOnboarding();
@@ -1266,9 +1268,6 @@
         function renderObPreferences() {
             const container = document.getElementById('obPrefOptions'); 
             container.innerHTML = '';
-            
-            // Счетчик показывает 1, если направление выбрано, иначе 0
-            document.getElementById('obPrefCounter').innerText = obPreferredDirs !== null ? "1" : "0";
             
             allDirectionsList.forEach(dir => {
                 const isSel = String(obPreferredDirs) === String(dir.id);
@@ -1295,7 +1294,7 @@
             const hasExistingPhoto = Boolean(currentUser && (currentUser.image_url || currentUser.image));
             const photoFile = document.getElementById('obPhoto').files.length > 0;
             const photoOk = hasExistingPhoto || photoFile;
-            const dirOk = obPreferredDirs !== null; // Обязательно должно быть выбрано 1 направление
+            const dirOk = !obAskDirection || obPreferredDirs !== null;
             const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(document.getElementById('obEmail').value.trim());
         
             const btn = document.getElementById('saveOnboardingBtn');
@@ -1324,8 +1323,7 @@
                     const fileInput = document.getElementById('obPhoto');
                     if (fileInput.files.length > 0) formData.append('image', fileInput.files[0]);
 
-                    // Передаем выбранное единственное направление
-                    if (obPreferredDirs !== null) {
+                    if (obAskDirection && obPreferredDirs !== null) {
                         formData.append('direction', obPreferredDirs);
                     }
                 }
@@ -1336,14 +1334,6 @@
                     try { const err = await profRes.json(); const first = Object.values(err)[0]; msg = Array.isArray(first) ? first[0] : (err.detail || msg); } catch (_) {}
                     throw new Error(msg);
                 }
-        
-                if (!obEmailOnly) try {
-                    await authFetch('/api/preferences/', { 
-                        method: 'POST', 
-                        headers: { 'Content-Type': 'application/json' }, 
-                        body: JSON.stringify({ directions: obPreferredDirs !== null ? [obPreferredDirs] : [] }) 
-                    });
-                } catch(e) { console.log("Preferences endpoint skipped"); }
         
                 showToast("Данные успешно сохранены!", "success");
                 
@@ -1459,14 +1449,18 @@
             setTimeout(() => { const form = document.getElementById('reportFormContainer'); if (form) form.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 100);
         }
 
+        // Если в клубе меньше четырёх направлений, выбрать нужно все
+        function prefRequired() { return Math.min(4, allDirectionsList.length); }
+
         function renderPreferences() {
             const container = document.getElementById('prefOptions'); container.innerHTML = '';
             document.getElementById('prefCounter').innerText = userPreferredDirs.length;
+            document.getElementById('prefTotal').innerText = prefRequired();
             allDirectionsList.forEach(dir => {
-                const isSel = userPreferredDirs.includes(dir.id);
+                const place = userPreferredDirs.indexOf(dir.id) + 1, isSel = place > 0;
                 const pill = document.createElement('div');
                 pill.className = `cursor-pointer transition-all border-2 text-sm px-4 py-2 rounded-xl font-bold flex items-center gap-2 ${isSel ? 'bg-yellow-500 text-white border-yellow-500 shadow-md shadow-yellow-500/30 transform scale-105' : 'bg-input text-muted border-soft hover:border-muted hover:text-main'}`;
-                pill.innerHTML = `${isSel ? '<i class="fas fa-check"></i>' : ''} ${dir.name}`;
+                pill.innerHTML = `${isSel ? `<span class="w-5 h-5 rounded-full bg-white text-yellow-600 text-xs font-black flex items-center justify-center">${place}</span>` : ''} ${dir.name}`;
                 pill.onclick = () => togglePreference(dir.id); container.appendChild(pill);
             });
         }
@@ -1478,6 +1472,8 @@
         }
         async function savePreferences() {
             const btn = document.getElementById('btnSavePref'), originalText = btn.innerHTML, t = translations[currentLang];
+            const left = prefRequired() - userPreferredDirs.length;
+            if (left > 0) return showToast(`${t.prefMore} ${left}`, "error");
             btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i>'; btn.disabled = true;
             try {
                 const res = await authFetch('/api/preferences/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ directions: userPreferredDirs }) });
