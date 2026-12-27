@@ -13,7 +13,6 @@
     const SLIDE_TIME = 7000;
     const MUSIC_KEY = 'yearMusic';
     const musicUrl = document.currentScript.dataset.music;
-    const calm = matchMedia('(prefers-reduced-motion: reduce)');
     const lang = () => (document.querySelector('[data-year-open]')?.dataset.yearOpen === 'en' ? 'en' : 'ru');
 
     // Склонение: 1 отчёт, 2 отчёта, 5 отчётов
@@ -116,7 +115,6 @@
 
     // Число набегает от нуля
     function runCounters(slide) {
-        if (calm.matches) return;
         slide.querySelectorAll('[data-count]').forEach((node) => {
             const target = Number(node.dataset.count);
             const start = performance.now() + 350 + Number(node.style.getPropertyValue('--i')) * 180;
@@ -278,7 +276,7 @@
 
     function drawProgress() {
         dialog.querySelectorAll('.yr-progress i').forEach((node, i) => {
-            const part = i < current ? 1 : i > current ? 0 : current === slides.length - 1 || calm.matches ? 1 : elapsed / SLIDE_TIME;
+            const part = i < current ? 1 : i > current ? 0 : current === slides.length - 1 ? 1 : elapsed / SLIDE_TIME;
             node.style.transform = `scaleX(${part})`;
         });
     }
@@ -287,8 +285,8 @@
         frame = requestAnimationFrame(tick);
         const passed = Math.min(now - last, 100);
         last = now;
-        // Последняя история ждёт решения человека. Без анимации листает только он сам
-        if (held || calm.matches || current === slides.length - 1) return;
+        // Последняя история ждёт решения человека
+        if (held || current === slides.length - 1) return;
         elapsed += passed;
         if (elapsed >= SLIDE_TIME) show(current + 1);
         else drawProgress();
@@ -375,7 +373,6 @@
     // ---------- салют на последней истории ----------
 
     function sparks(canvas) {
-        if (calm.matches) return () => {};
         const ctx = canvas.getContext('2d');
         const ratio = Math.min(devicePixelRatio || 1, 2);
         const width = canvas.clientWidth;
@@ -544,7 +541,6 @@
         .yr-banner { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; margin: 0 0 24px; padding: 20px 22px; border: 0; border-radius: 24px; background: linear-gradient(110deg, #b0162a, #6236c9 55%, #1d5fd1); color: #fff; font-size: 20px; font-weight: 900; text-align: left; overflow: hidden; cursor: pointer; }
         .yr-banner::before { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.35) 50%, transparent 65%); animation: yr-shine 4s ease-in-out infinite; }
         @keyframes yr-shine { 0%, 55% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
-        @media (prefers-reduced-motion: reduce) { .yr-dialog *, .yr-banner::before { animation: none !important; } }
     `));
 
     function render() {

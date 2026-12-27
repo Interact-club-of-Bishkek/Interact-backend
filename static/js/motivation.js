@@ -235,7 +235,6 @@
         @keyframes mv-burn { 50% { transform: scale(1.06, 1.12) rotate(-2deg); } }
         .mv-count { flex: 1; margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; } .mv-count b { font-size: 34px; font-weight: 900; }
         .mv-weeks { display: flex; gap: 6px; margin: 14px 0 4px; } .mv-weeks i { flex: 1; height: 10px; border-radius: 5px; background: rgba(128,140,160,.3); } .mv-weeks .mv-on { background: #f97316; } .mv-weeks .mv-now { outline: 2px solid rgba(249,115,22,.7); outline-offset: 2px; }
-        @media (prefers-reduced-motion: reduce) { .mv-bar i, .mv-lit i { animation: none; } }
     `));
 
     window.renderMotivation = render;

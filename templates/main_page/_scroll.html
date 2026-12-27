@@ -7,24 +7,14 @@
 <script src="{% static 'js/lenis-1.3.32.min.js' %}"></script>
 <script>
     (() => {
-        const root = document.documentElement;
-
-        // Выбор на сайте важнее настройки системы, запоминается на устройстве
-        const button = document.getElementById('motion-toggle');
-        const on = root.classList.contains('motion');
-        button.textContent = on ? 'Выключить анимации' : 'Включить анимации';
-        button.addEventListener('click', () => {
-            try { localStorage.setItem('motion', on ? 'off' : 'on'); } catch (err) { return; }
-            location.reload();
-        });
-        if (!on) return;
+        if (!document.documentElement.classList.contains('motion')) return;
 
         // Колесо мыши; на телефоне прокрутка и так плавная. Открытое меню или фото фон не двигают.
         if (window.Lenis) {
             const lenis = new Lenis({
                 autoRaf: true,
                 lerp: 0.09,
-                respectReducedMotion: false, // уже решено выше: сюда доходим только с классом motion
+                respectReducedMotion: false, // анимации включены у всех
                 prevent: node => document.body.style.overflow === 'hidden' || node.classList.contains('chat-window'),
             });
             document.addEventListener('click', event => {
