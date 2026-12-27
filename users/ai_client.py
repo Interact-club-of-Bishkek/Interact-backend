@@ -17,9 +17,9 @@ import requests
 DEFAULT_BASE = "https://api.mistral.ai/v1"
 DEFAULT_MODEL = "mistral-small-latest"
 TIMEOUT = 60
-# Запас, чтобы короткий ответ не обрывался на полуслове: у Cloudflare без этого всего 256 токенов.
-# Саму краткость задаёт системный промпт, а не этот предел.
-MAX_TOKENS = 600
+# Запас, чтобы ответ не обрывался на полуслове: у Cloudflare без этого всего 256 токенов.
+# Саму длину задаёт системный промпт, а не этот предел.
+MAX_TOKENS = 900
 
 
 class AINotConfigured(Exception):

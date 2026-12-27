@@ -183,7 +183,7 @@ class AIChatTests(TestCase):
         body = post.call_args.kwargs["json"]
         self.assertEqual(body["model"], "m")
         self.assertEqual(body["max_tokens"], ai_client.MAX_TOKENS)
-        self.assertIn("лаконично", body["messages"][0]["content"])
+        self.assertIn("Тёплый", body["messages"][0]["content"])
         self.assertIn("Кто президент?", body["messages"][1]["content"])
         self.assertTrue(post.call_args.args[0].endswith("/chat/completions"))
 
