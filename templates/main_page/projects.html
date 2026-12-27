@@ -69,7 +69,7 @@
             <div class="container mx-auto px-4 md:px-6">
                 
                 {% if not grouped_projects %}
-                    <div class="text-center text-gray-500 py-10 font-bold text-xl uppercase">{% if past_projects %}Новые проекты скоро появятся.{% else %}Проектов пока нет.{% endif %}</div>
+                    <div class="text-center text-gray-500 py-10 font-bold text-xl uppercase">Новые проекты скоро появятся.</div>
                 {% else %}
                     <div class="space-y-16 md:space-y-28">
                         {% for direction_name, projects in grouped_projects.items %}
@@ -98,19 +98,6 @@
                         </div>
                         {% endfor %}
                     </div>
-                {% endif %}
-
-                {% if past_projects %}
-                <div class="category-block mt-16 md:mt-28">
-                    <h2 class="text-3xl md:text-5xl font-header font-bold text-white uppercase tracking-tight mb-8 reveal">Прошедшие проекты</h2>
-                    <div class="-mx-4 px-4 md:mx-0 md:px-0">
-                        <div data-reveal-each data-tilt class="flex gap-5 md:gap-8 overflow-x-auto hide-scroll pb-10 snap-x snap-mandatory scroll-smooth items-stretch">
-                            {% for p in past_projects %}
-                            {% include "main_page/_project_card.html" with past=True %}
-                            {% endfor %}
-                        </div>
-                    </div>
-                </div>
                 {% endif %}
 
             </div>
