@@ -1,0 +1,89 @@
+{% load static %}{# Общая шапка публичных страниц: меняется здесь, сразу на всех. Активный пункт определяется по адресу. #}
+<style>
+    .btn-glow {
+        transition: all 0.3s ease;
+        background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+    }
+    .btn-glow:hover {
+        box-shadow: 0 4px 20px rgba(37, 99, 235, 0.4);
+        transform: translateY(-2px);
+    }
+</style>
+{% with page=request.resolver_match.url_name %}
+<header id="navbar" class="fixed w-full top-0 z-50 transition-all duration-300 py-3 md:py-4 border-b border-transparent">
+    <div class="absolute inset-0 bg-black/90 backdrop-blur-md -z-10 opacity-0 transition-opacity duration-300" id="navbar-bg"></div>
+    <div class="container mx-auto px-4 md:px-6 flex justify-between items-center relative z-20">
+
+        <a href="{% url 'main' %}" class="flex items-center gap-2 md:gap-3 cursor-pointer group">
+            <img src="{% static 'img/logo.png' %}" alt="Interact Club of Bishkek" class="w-9 h-9 md:w-10 md:h-10 rounded-full object-cover border border-white/10">
+            <span class="font-header font-bold text-base leading-none md:text-xl uppercase tracking-wide group-hover:text-light-blue transition pt-1">Interact club of Bishkek</span>
+        </a>
+
+        <nav class="hidden lg:flex items-center gap-8">
+            <a href="{% url 'about-html' %}" class="text-base font-medium {% if page == 'about-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">О нас{% if page == 'about-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
+            <a href="{% url 'projects-list-html' %}" class="text-base font-medium {% if page == 'projects-list-html' or page == 'project-details-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">Проекты{% if page == 'projects-list-html' or page == 'project-details-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
+            <a href="{% url 'sponsorship-html' %}" class="text-base font-medium {% if page == 'sponsorship-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">Спонсорство{% if page == 'sponsorship-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
+            <a href="{% url 'volunteer-html' %}" class="text-base font-medium {% if page == 'volunteer-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">Волонтёрство{% if page == 'volunteer-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
+        </nav>
+
+        <div class="flex items-center gap-3 md:gap-4">
+            <a href="{% url 'donate-html' %}" class="hidden md:flex items-center justify-center h-10 px-6 rounded-xl text-white font-header font-bold text-lg btn-glow shadow-lg">
+                Хочу помочь
+            </a>
+            <div class="flex gap-2">
+                <a href="/login/" class="w-9 h-9 md:w-10 md:h-10 rounded-full bg-white/10 hover:bg-white hover:text-black flex items-center justify-center transition flex-shrink-0" title="Войти в личный кабинет">
+                    <i class="fas fa-user text-xs md:text-base"></i>
+                </a>
+                <button id="menu-btn" aria-label="Меню" class="lg:hidden w-9 h-9 flex items-center justify-center text-lg text-white flex-shrink-0 bg-white/10 rounded-full active:scale-95 transition">
+                    <i class="fas fa-bars transition-transform duration-300"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="mobile-menu" class="hidden lg:hidden bg-black/95 backdrop-blur-xl fixed inset-0 top-[60px] md:top-[72px] z-40 overflow-y-auto border-t border-white/10 pb-24 opacity-0 transition-opacity duration-300">
+        <div class="flex flex-col gap-6 p-6">
+            <a href="{% url 'about-html' %}" class="text-3xl font-header font-bold {% if page == 'about-html' %}text-light-blue {% endif %}border-b border-white/10 pb-4">О нас</a>
+            <a href="{% url 'projects-list-html' %}" class="text-3xl font-header font-bold {% if page == 'projects-list-html' or page == 'project-details-html' %}text-light-blue {% endif %}border-b border-white/10 pb-4">Проекты</a>
+            <a href="{% url 'sponsorship-html' %}" class="text-3xl font-header font-bold {% if page == 'sponsorship-html' %}text-light-blue {% endif %}border-b border-white/10 pb-4">Спонсорство</a>
+            <a href="{% url 'volunteer-html' %}" class="text-3xl font-header font-bold {% if page == 'volunteer-html' %}text-light-blue {% endif %}border-b border-white/10 pb-4">Волонтёрство</a>
+            <a href="{% url 'donate-html' %}" class="text-3xl font-header text-royal-blue font-bold pt-2">Хочу помочь</a>
+        </div>
+    </div>
+</header>
+{% endwith %}
+<script>
+    (() => {
+        const menuBtn = document.getElementById('menu-btn');
+        const mobileMenu = document.getElementById('mobile-menu');
+        const navbarBg = document.getElementById('navbar-bg');
+        const icon = menuBtn.querySelector('i');
+        let isOpen = false;
+        let hideTimer;
+
+        // На самом верху страницы фон прозрачный, при прокрутке и открытом меню тёмный
+        const updateBg = () => navbarBg.classList.toggle('opacity-0', !isOpen && window.scrollY <= 20);
+
+        function setMenu(open) {
+            isOpen = open;
+            document.documentElement.classList.toggle('menu-open', open);
+            clearTimeout(hideTimer);
+            if (open) {
+                mobileMenu.classList.remove('hidden');
+                setTimeout(() => mobileMenu.classList.toggle('opacity-0', !isOpen), 10);
+            } else {
+                mobileMenu.classList.add('opacity-0');
+                hideTimer = setTimeout(() => mobileMenu.classList.add('hidden'), 300);
+            }
+            icon.classList.toggle('fa-bars', !open);
+            icon.classList.toggle('fa-times', open);
+            document.body.style.overflow = open ? 'hidden' : '';
+            updateBg();
+        }
+
+        menuBtn.addEventListener('click', () => setMenu(!isOpen));
+        mobileMenu.querySelectorAll('a').forEach(link => link.addEventListener('click', () => setMenu(false)));
+        window.addEventListener('scroll', updateBg);
+        updateBg();
+    })();
+</script>

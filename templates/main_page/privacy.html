@@ -9,7 +9,9 @@
     
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant:wght@400;600;700&family=Geologica:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant:wght@400;600;700&family=Geologica:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <link rel="icon" type="image/png" href="{% static 'img/logo.png' %}">
 
     <script>
         tailwind.config = {
@@ -30,6 +32,7 @@
         }
     </script>
 
+    {% include "main_page/_motion.html" %}
     <style>
         .legal-content h2 { 
             @apply text-xl md:text-2xl font-header font-bold text-royal-blue mt-12 mb-6 uppercase tracking-widest border-b border-white/10 pb-2; 
@@ -54,22 +57,12 @@
 </head>
 <body class="bg-black text-white font-body antialiased selection:bg-royal-blue selection:text-white">
 
-    <header class="fixed w-full top-0 z-50 py-4 bg-black/90 backdrop-blur-lg border-b border-white/5">
-        <div class="container mx-auto px-4 md:px-6 flex justify-between items-center">
-            <a href="{% url 'main' %}" class="flex items-center gap-3 group">
-                <img src="{% static 'img/logo.png' %}" alt="Logo" class="w-9 h-9 md:w-10 md:h-10 rounded-full border border-white/10 group-hover:border-royal-blue transition">
-                <span class="font-header font-bold text-base md:text-xl uppercase tracking-wider pt-1">Interact Club of Bishkek</span>
-            </a>
-            <a href="{% url 'main' %}" class="text-xs md:text-sm font-bold uppercase tracking-widest text-gray-500 hover:text-white transition">
-                <i class="fas fa-arrow-left mr-2"></i> На главную
-            </a>
-        </div>
-    </header>
+    {% include "main_page/_header.html" %}
 
     <main class="pt-28 md:pt-40 pb-20">
         <div class="container mx-auto px-4 md:px-6 max-w-4xl">
             
-            <header class="mb-16">
+            <header class="mb-16 reveal active">
                 <h1 class="text-3xl md:text-5xl lg:text-6xl font-header font-bold uppercase leading-tight">
                     Типовая политика <br>
                     <span class="text-royal-blue">обработки персональных данных</span>
@@ -157,13 +150,7 @@
         </div>
     </main>
 
-    <footer class="py-10 border-t border-white/5 bg-black">
-        <div class="container mx-auto px-4 text-center">
-            <p class="text-[10px] uppercase tracking-[0.2em] text-gray-600">
-                &copy; 2026 Interact Club of Bishkek. <br class="md:hidden"> Соответствует законодательству Кыргызской Республики.
-            </p>
-        </div>
-    </footer>
+    {% include "main_page/_footer.html" %}
 
 {% include "_newyear.html" %}
 </body>
