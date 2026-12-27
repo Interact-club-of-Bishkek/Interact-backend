@@ -63,15 +63,9 @@
     html:not(.motion), html.lenis { scroll-behavior: auto !important; }
 </style>
 <script>
-    // Все анимации работают только с классом motion. Его нет, если в системе включено «уменьшить движение»
-    // (переопределяется кнопкой в футере) или нет JS: тогда весь текст просто виден.
-    (() => {
-        let choice = null;
-        try { choice = localStorage.getItem('motion'); } catch (err) { /* хранилище запрещено */ }
-        const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const wanted = choice ? choice === 'on' : !calm;
-        if (wanted && 'IntersectionObserver' in window) document.documentElement.classList.add('motion');
-    })();
+    // Анимации включены у всех, даже если в системе стоит «уменьшить движение»: так решил клуб.
+    // Без JS класса motion нет, и весь текст просто виден.
+    if ('IntersectionObserver' in window) document.documentElement.classList.add('motion');
 
     // Каждое слово в свой span; вложенные цветные span остаются на месте
     window.splitWords = (heading, className = 'word') => {

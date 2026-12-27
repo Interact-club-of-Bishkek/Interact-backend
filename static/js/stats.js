@@ -293,7 +293,6 @@
         .st-chips { display: flex; flex-wrap: wrap; gap: 8px; } .st-chips span { padding: 6px 12px; border-radius: 12px; background: #1e3a6e; font-weight: 600; }
         .st-reports li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.08); } .st-reports li > span { min-width: 0; overflow-wrap: anywhere; }
         .st-text { display: block; color: #c3cad6; white-space: pre-line; } .st-minus { color: #ff8a8a; }
-        @media (prefers-reduced-motion: reduce) { .st-bar, .st-dialog[open] { animation: none; } }
     `));
 
     window.openVolunteer = openVolunteer;

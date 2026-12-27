@@ -12,8 +12,7 @@
     const FRAME = 1000 / 40; // чаще для снега не нужно, а телефон меньше греется
     let saved = null;
     try { saved = localStorage.getItem(KEY); } catch (err) { /* хранилище запрещено: работаем без памяти */ }
-    // Кому система велит убрать анимацию, тому снег включается только кнопкой
-    let on = saved ? saved === 'on' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let on = saved !== 'off';
 
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');
