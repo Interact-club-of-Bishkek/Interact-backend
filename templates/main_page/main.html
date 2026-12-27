@@ -162,7 +162,7 @@
 
         <section class="container mx-auto px-4 md:px-6 relative z-20 mt-10 md:mt-16 reveal">
             <h1 class="text-3xl md:text-5xl font-header font-bold uppercase leading-tight mb-4 md:mb-6 text-center md:text-left">Волонтёрский клуб <span class="text-light-blue">в Бишкеке</span></h1>
-            <p class="text-sm md:text-lg text-gray-400 leading-relaxed max-w-3xl text-center md:text-left">
+            <p data-scroll="fill" class="text-sm md:text-lg text-gray-300 leading-relaxed max-w-3xl text-center md:text-left">
                 Interact Club of Bishkek объединяет молодых волонтёров Бишкека. Мы помогаем детским домам, пожилым людям и малоимущим семьям, проводим благотворительные и экологические проекты.
                 <a href="{% url 'volunteer-html' %}" class="text-light-blue hover:text-white transition underline">Узнай, как стать волонтёром</a>.
             </p>
@@ -255,14 +255,14 @@
                     <p class="text-sm md:text-lg text-gray-400 font-body leading-relaxed mb-6 md:mb-8 mx-auto md:mx-0 max-w-lg">
                         Мы охватываем самые важные сферы жизни: от помощи детям до защиты экологии. Комплексный подход к решению социальных проблем.
                     </p>
-                    <div class="w-12 h-1 md:w-16 bg-royal-blue rounded-full mx-auto md:mx-0"></div>
+                    <div data-scroll="line" class="w-12 h-1 md:w-16 bg-royal-blue rounded-full mx-auto md:mx-0 md:origin-left"></div>
                 </div>
 
                 <div class="lg:col-span-7 flex flex-col gap-4 md:gap-6" data-reveal-each data-tilt>
                     
                     <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-6 flex flex-col sm:flex-row gap-5 md:gap-6 items-start hover:bg-white/10 transition-colors duration-300">
                         <div class="w-full sm:w-32 md:w-40 aspect-video sm:aspect-square rounded-xl overflow-hidden flex-shrink-0 bg-gray-800 border border-white/10">
-                            <img src="https://images.unsplash.com/photo-1502781252888-9143ba7f074e?auto=format&fit=crop&w=800&q=80" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Рука взрослого держит руку ребенка">
+                            <img data-scroll="photo" src="https://images.unsplash.com/photo-1502781252888-9143ba7f074e?auto=format&fit=crop&w=800&q=80" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Рука взрослого держит руку ребенка">
                         </div>
                         <div class="flex-1">
                             <h3 class="text-xl md:text-3xl font-bold font-header mb-3 text-white">Поддержка детских домов</h3>
@@ -272,7 +272,7 @@
 
                     <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-6 flex flex-col sm:flex-row gap-5 md:gap-6 items-start hover:bg-white/10 transition-colors duration-300">
                         <div class="w-full sm:w-32 md:w-40 aspect-video sm:aspect-square rounded-xl overflow-hidden flex-shrink-0 bg-gray-800 border border-white/10">
-                            <img src="https://i.pinimg.com/736x/89/df/e4/89dfe4e1d4128a229ae045abb046f202.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Забота о пожилых">
+                            <img data-scroll="photo" src="https://i.pinimg.com/736x/89/df/e4/89dfe4e1d4128a229ae045abb046f202.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Забота о пожилых">
                         </div>
                         <div class="flex-1">
                             <h3 class="text-xl md:text-3xl font-bold font-header mb-3 text-white">Помощь домам престарелых</h3>
@@ -282,7 +282,7 @@
 
                     <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-6 flex flex-col sm:flex-row gap-5 md:gap-6 items-start hover:bg-white/10 transition-colors duration-300">
                         <div class="w-full sm:w-32 md:w-40 aspect-video sm:aspect-square rounded-xl overflow-hidden flex-shrink-0 bg-gray-800 border border-white/10">
-                            <img src="https://i.pinimg.com/1200x/0a/ba/8f/0aba8f4cfdf447f6f4fa508f31526f0a.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Медицинская поддержка">
+                            <img data-scroll="photo" src="https://i.pinimg.com/1200x/0a/ba/8f/0aba8f4cfdf447f6f4fa508f31526f0a.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Медицинская поддержка">
                         </div>
                         <div class="flex-1">
                             <h3 class="text-xl md:text-3xl font-bold font-header mb-3 text-white">Помощь онкобольным</h3>
@@ -292,7 +292,7 @@
 
                     <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-6 flex flex-col sm:flex-row gap-5 md:gap-6 items-start hover:bg-white/10 transition-colors duration-300">
                         <div class="w-full sm:w-32 md:w-40 aspect-video sm:aspect-square rounded-xl overflow-hidden flex-shrink-0 bg-gray-800 border border-white/10">
-                            <img src="https://i.pinimg.com/736x/64/f9/91/64f991e5803c0ec0ffdbb1f1b6785c12.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Сбор средств">
+                            <img data-scroll="photo" src="https://i.pinimg.com/736x/64/f9/91/64f991e5803c0ec0ffdbb1f1b6785c12.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Сбор средств">
                         </div>
                         <div class="flex-1">
                             <h3 class="text-xl md:text-3xl font-bold font-header mb-3 text-white">Сбор средств</h3>
@@ -302,7 +302,7 @@
 
                     <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-6 flex flex-col sm:flex-row gap-5 md:gap-6 items-start hover:bg-white/10 transition-colors duration-300">
                         <div class="w-full sm:w-32 md:w-40 aspect-video sm:aspect-square rounded-xl overflow-hidden flex-shrink-0 bg-gray-800 border border-white/10">
-                            <img src="https://i.pinimg.com/1200x/41/9b/55/419b554a9e3bcced3c7a75342280cfdb.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Гуманитарная помощь">
+                            <img data-scroll="photo" src="https://i.pinimg.com/1200x/41/9b/55/419b554a9e3bcced3c7a75342280cfdb.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Гуманитарная помощь">
                         </div>
                         <div class="flex-1">
                             <h3 class="text-xl md:text-3xl font-bold font-header mb-3 text-white">Помощь малоимущим семьям</h3>
@@ -312,7 +312,7 @@
 
                     <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-6 flex flex-col sm:flex-row gap-5 md:gap-6 items-start hover:bg-white/10 transition-colors duration-300">
                         <div class="w-full sm:w-32 md:w-40 aspect-video sm:aspect-square rounded-xl overflow-hidden flex-shrink-0 bg-gray-800 border border-white/10">
-                            <img src="https://i.pinimg.com/736x/b5/cc/33/b5cc338158950e89f6265515422c1906.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Спорт на колясках">
+                            <img data-scroll="photo" src="https://i.pinimg.com/736x/b5/cc/33/b5cc338158950e89f6265515422c1906.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Спорт на колясках">
                         </div>
                         <div class="flex-1">
                             <h3 class="text-xl md:text-3xl font-bold font-header mb-3 text-white">Поддержка людей с ограниченными возможностями здоровья (ОВЗ)</h3>
@@ -322,7 +322,7 @@
 
                     <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-6 flex flex-col sm:flex-row gap-5 md:gap-6 items-start hover:bg-white/10 transition-colors duration-300">
                         <div class="w-full sm:w-32 md:w-40 aspect-video sm:aspect-square rounded-xl overflow-hidden flex-shrink-0 bg-gray-800 border border-white/10">
-                            <img src="https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=800&q=80" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Посадка растения">
+                            <img data-scroll="photo" src="https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=800&q=80" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Посадка растения">
                         </div>
                         <div class="flex-1">
                             <h3 class="text-xl md:text-3xl font-bold font-header mb-3 text-white">Экологические инициативы</h3>
@@ -332,7 +332,7 @@
 
                     <div class="bg-white/5 border border-white/10 rounded-2xl p-5 md:p-6 flex flex-col sm:flex-row gap-5 md:gap-6 items-start hover:bg-white/10 transition-colors duration-300">
                         <div class="w-full sm:w-32 md:w-40 aspect-video sm:aspect-square rounded-xl overflow-hidden flex-shrink-0 bg-gray-800 border border-white/10">
-                            <img src="https://i.pinimg.com/736x/6c/e1/01/6ce101c465c5e21cd0a17944444a4eb0.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Поддержка и объятия">
+                            <img data-scroll="photo" src="https://i.pinimg.com/736x/6c/e1/01/6ce101c465c5e21cd0a17944444a4eb0.jpg" class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity duration-300" alt="Поддержка и объятия">
                         </div>
                         <div class="flex-1">
                             <h3 class="text-xl md:text-3xl font-bold font-header mb-3 text-white">Помощь кризисным центрам</h3>
@@ -344,9 +344,12 @@
             </div>
         </section>
 
-<section class="py-12 md:py-24 bg-black">
+<section class="py-12 md:py-24 bg-black overflow-hidden">
+            <div class="overflow-hidden mb-10 md:mb-16" aria-hidden="true">
+                <div data-scroll="strip" class="w-max whitespace-nowrap font-header font-bold uppercase leading-none text-6xl md:text-9xl text-[#1E3A8A] pl-4 md:pl-6">Сострадание&ensp;Честность&ensp;Развитие&ensp;Сострадание&ensp;Честность&ensp;Развитие</div>
+            </div>
             <div class="container mx-auto px-4 md:px-6 reveal">
-                <div class="bg-white text-black rounded-3xl p-6 md:p-16 shadow-2xl relative">
+                <div data-scroll="grow" class="bg-white text-black rounded-3xl p-6 md:p-16 shadow-2xl relative">
                     <h2 class="text-3xl md:text-6xl font-header font-bold mb-8 md:mb-12 text-center md:text-left">Ценности и миссия</h2>
                     <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-8 md:gap-10" data-reveal-each>
                         <div class="space-y-1 md:space-y-2 text-center md:text-left">
@@ -392,7 +395,7 @@
         
         <section class="py-10 mb-8 bg-black relative z-20">
             <div class="container mx-auto px-4 md:px-6 reveal">
-                <div class="bg-white text-black rounded-[2rem] p-6 md:p-10 shadow-2xl flex flex-col lg:flex-row items-center justify-between gap-8 border border-white/5">
+                <div data-scroll="grow" class="bg-white text-black rounded-[2rem] p-6 md:p-10 shadow-2xl flex flex-col lg:flex-row items-center justify-between gap-8 border border-white/5">
                     <div class="text-center lg:text-left flex-1">
                         <h3 class="text-2xl md:text-4xl font-header font-bold mb-3">Хотите поддержать нас?</h3>
                         <p class="text-gray-600 text-sm md:text-base">Ваш вклад поможет нам реализовать еще больше социальных проектов.</p>
