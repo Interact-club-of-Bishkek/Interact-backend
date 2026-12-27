@@ -42,6 +42,24 @@ class PasswordResetTests(TestCase):
         # код одноразовый
         self.assertEqual(self.confirm(code, password="Drugoy-Parol-2").status_code, 400)
 
+    def test_html_letter(self):
+        Volunteer.objects.filter(pk=self.user.pk).update(name="<b>Аида</b>")
+        self.request_code()
+        message = mail.outbox[0]
+        code = code_from_mail()
+        html, mimetype = message.alternatives[0]
+        self.assertEqual(mimetype, "text/html")
+        for text in (message.body, html):
+            self.assertIn(code, text)
+            self.assertIn("aidana", text)
+            self.assertIn("15 минут", text)
+        # имя вводит сам волонтёр: разметка из него не должна попасть в письмо
+        self.assertNotIn("<b>Аида", html)
+        # логотип лежит в самом письме, и ссылка на него совпадает с вложением
+        parts = {part.get_content_type(): part for part in message.message().walk()}
+        self.assertIn("multipart/related", parts)
+        self.assertIn(f"cid:{parts['image/png']['Content-ID'].strip('<>')}", html)
+
     def test_by_login(self):
         self.request_code("AIDANA")
         self.assertEqual(self.confirm(code_from_mail(), identifier="aidana").status_code, 200)
@@ -110,7 +128,7 @@ class PasswordResetTests(TestCase):
     def test_failed_send_is_reported_and_costs_nothing(self):
         self.request_code()
         first = code_from_mail()
-        with mock.patch("password_reset.services.send_mail", side_effect=OSError("smtp down")):
+        with mock.patch("password_reset.services.EmailMultiAlternatives.send", side_effect=OSError("smtp down")):
             for _ in range(4):
                 self.assertEqual(self.request_code().status_code, 502)
         # неотправленные письма не тратят лимит, а код из дошедшего письма ещё действует

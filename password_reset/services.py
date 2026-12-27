@@ -2,10 +2,12 @@ import logging
 import re
 import secrets
 from datetime import timedelta
+from email.mime.image import MIMEImage
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives
 from django.db.models import Q
+from django.template.loader import render_to_string
 from django.utils import timezone
 
 from users.models import Volunteer
@@ -17,6 +19,9 @@ logger = logging.getLogger(__name__)
 CODE_LIFETIME = timedelta(minutes=15)
 MAX_ATTEMPTS = 5           # неверных вводов на один код
 MAX_CODES_PER_HOUR = 3     # писем на один аккаунт в час
+
+LOGO_PATH = settings.BASE_DIR / "static/img/pwa/icon-192.png"
+LOGO_CID = "logo@interact-club.kg"
 
 
 def email_configured():
@@ -48,6 +53,34 @@ def mask_email(email):
     return f"{name[:1]}***@{domain}"
 
 
+def send_code_email(volunteer, code):
+    """Письмо с кодом: HTML с логотипом и текстовая версия для программ, которые HTML не показывают."""
+    context = {
+        "name": volunteer.name or volunteer.login,
+        "login": volunteer.login,
+        "code": code,
+        "minutes": int(CODE_LIFETIME.total_seconds() // 60),
+        "logo_cid": LOGO_CID,
+    }
+    body = (
+        f"Здравствуйте, {context['name']}!\n\n"
+        f"Код для сброса пароля на сайте Interact Club: {code}\n"
+        f"Логин: {volunteer.login}\n\n"
+        f"Код действует {context['minutes']} минут. Никому его не сообщайте. "
+        f"Если вы не запрашивали сброс, просто проигнорируйте письмо: пароль останется прежним.\n\n"
+        f"Interact Club of Bishkek"
+    )
+    message = EmailMultiAlternatives(f"Код для сброса пароля: {code}", body, None, [volunteer.email])
+    message.attach_alternative(render_to_string("email/password_reset.html", context), "text/html")
+    # логотип внутри письма, а не ссылкой: внешние картинки почта часто не загружает
+    message.mixed_subtype = "related"
+    logo = MIMEImage(LOGO_PATH.read_bytes(), "png")
+    logo.add_header("Content-ID", f"<{LOGO_CID}>")
+    logo.add_header("Content-Disposition", "inline", filename="logo.png")
+    message.attach(logo)
+    message.send()
+
+
 def send_code(volunteer):
     """Создаёт код и отправляет письмо. Возвращает False, если превышен лимит писем."""
     hour_ago = timezone.now() - timedelta(hours=1)
@@ -60,17 +93,8 @@ def send_code(volunteer):
     reset.set_code(code)
     reset.save()
 
-    minutes = int(CODE_LIFETIME.total_seconds() // 60)
-    body = (
-        f"Здравствуйте, {volunteer.name or volunteer.login}!\n\n"
-        f"Код для сброса пароля на сайте Interact Club: {code}\n"
-        f"Логин: {volunteer.login}\n\n"
-        f"Код действует {minutes} минут. Если вы не запрашивали сброс, просто проигнорируйте письмо: "
-        f"пароль останется прежним.\n\n"
-        f"Interact Club of Bishkek"
-    )
     try:
-        send_mail(f"Код для сброса пароля: {code}", body, None, [volunteer.email], fail_silently=False)
+        send_code_email(volunteer, code)
     except Exception:
         # письмо не ушло: не тратим лимит и не отменяем код из прошлого письма
         reset.delete()
