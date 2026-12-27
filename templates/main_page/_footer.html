@@ -1,12 +1,13 @@
 {% load static %}{% comment %} Общий футер публичных страниц: меняется здесь, сразу на всех.
    Горный хребет — это итоги года: одна вершина на направление, высота = число проектов. {% endcomment %}
 <style>
-    .site-footer { overflow: hidden; background: linear-gradient(#050505, #0B1B45 60%); }
+    .site-footer { overflow: hidden; background: linear-gradient(#050505, #081229 60%); }
     .site-footer a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 4px; }
     #footer-summary { text-wrap: balance; font-variant-numeric: lining-nums; }
     .ridge { position: relative; height: 230px; margin-top: 72px; }
     .ridge-far { position: absolute; left: 0; bottom: 0; width: 100%; height: 78%; fill: #14306F; }
     .ridge-list { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(5, 1fr); }
+    .ridge::after { content: ""; position: absolute; inset: 66% 0 -1px; background: linear-gradient(transparent, #0B1B45); pointer-events: none; }
     .peak { position: relative; }
     .peak-body { position: absolute; left: -32%; bottom: -1px; width: 164%; height: calc(var(--h) * 1%); }
     .peak-body svg { display: block; width: 100%; height: 100%; }
@@ -42,7 +43,7 @@
         </div>
     </div>
 
-    <div class="relative bg-[#1D4ED8]">
+    <div class="relative bg-[#0B1B45]">
         <div class="container mx-auto px-4 md:px-6 pt-3 pb-24">
             <div class="peak-names">
                 <span>Фандрайзинг</span><span>Образование</span><span>Культура</span><span>Спорт</span><span>Киберспорт</span>
@@ -55,7 +56,7 @@
                         <span class="font-header font-bold text-2xl leading-none">Interact Club of Bishkek</span>
                     </div>
                     <p class="text-base text-white/90 leading-relaxed max-w-sm mb-6">Молодёжный волонтёрский клуб, часть международной организации Rotary International.</p>
-                    <a href="{% url 'volunteer-html' %}" class="inline-flex items-center h-12 px-7 rounded-xl bg-white text-[#1D4ED8] font-bold hover:bg-blue-100 active:scale-95 transition">Стать волонтёром</a>
+                    <a href="{% url 'volunteer-html' %}" class="inline-flex items-center h-12 px-7 rounded-xl bg-white text-[#0B1B45] font-bold hover:bg-blue-100 active:scale-95 transition">Стать волонтёром</a>
                 </div>
 
                 <nav aria-label="Разделы сайта" class="lg:col-span-3 flex flex-col items-start gap-3 text-lg">
