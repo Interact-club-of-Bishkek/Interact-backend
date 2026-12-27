@@ -87,7 +87,7 @@
                             </div>
                             
                             <div class="-mx-4 px-4 md:mx-0 md:px-0">
-                                <div id="slider-{{ forloop.counter }}" data-reveal-each class="flex gap-5 md:gap-8 overflow-x-auto hide-scroll pb-10 snap-x snap-mandatory scroll-smooth items-stretch">
+                                <div id="slider-{{ forloop.counter }}" data-reveal-each data-tilt class="flex gap-5 md:gap-8 overflow-x-auto hide-scroll pb-10 snap-x snap-mandatory scroll-smooth items-stretch">
                                     
                                     {% for p in projects %}
                                     {% include "main_page/_project_card.html" %}
@@ -104,7 +104,7 @@
                 <div class="category-block mt-16 md:mt-28">
                     <h2 class="text-3xl md:text-5xl font-header font-bold text-white uppercase tracking-tight mb-8 reveal">Прошедшие проекты</h2>
                     <div class="-mx-4 px-4 md:mx-0 md:px-0">
-                        <div data-reveal-each class="flex gap-5 md:gap-8 overflow-x-auto hide-scroll pb-10 snap-x snap-mandatory scroll-smooth items-stretch">
+                        <div data-reveal-each data-tilt class="flex gap-5 md:gap-8 overflow-x-auto hide-scroll pb-10 snap-x snap-mandatory scroll-smooth items-stretch">
                             {% for p in past_projects %}
                             {% include "main_page/_project_card.html" with past=True %}
                             {% endfor %}
