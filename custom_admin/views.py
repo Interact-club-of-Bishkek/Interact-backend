@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from django.db.models import Count, Q
 
 from projects.models import Project
+from users.recruitment import name_and_phone
 from users.models import ActivitySubmission, ActivityTask, AppSettings, RecruitmentApplication, Volunteer
 
 
@@ -39,7 +40,10 @@ class AdminDashboardView(UserPassesTestMixin, TemplateView):
         ).order_by('-point')
         
         # 3. 🔥 ИСПРАВЛЕНО: Новые заявки в волонтеры (статус 'pending')
-        context['pending_apps'] = RecruitmentApplication.objects.filter(status='pending', is_archived=False).select_related('recruitment')
+        pending_apps = RecruitmentApplication.objects.filter(status='pending', is_archived=False)
+        context['pending_apps'] = [
+            (app, *name_and_phone(app)) for app in pending_apps.prefetch_related('recruitment__questions')
+        ]
         
         # 4. Отчеты по заданиям
         submissions_qs = ActivitySubmission.objects.filter(status='pending').select_related('volunteer', 'task', 'task__command')

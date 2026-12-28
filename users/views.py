@@ -3,6 +3,7 @@ import logging
 from functools import lru_cache
 from datetime import datetime, timedelta
 from django.utils import timezone
+from django.utils.html import escape
 import io
 import os
 from decimal import Decimal, InvalidOperation
@@ -52,9 +53,10 @@ from commands.models import Command
 from .models import recalc_points_for
 from .distribution import MAX_WISHES, distribute_evenly, save_wishes, wishes_of
 from .points_excel import points_workbook
+from .recruitment import FormError, name_and_phone, open_recruitments, submit_application
 from .models import (
     approved_points_subquery,
-    AppSettings, Attendance, Recruitment, RecruitmentApplication, RecruitmentAttachment, RecruitmentQuestion, Volunteer, ActivityTask, ActivitySubmission, YellowCard, ChatSession, ChatMessage, 
+    AppSettings, Attendance, RecruitmentApplication, Volunteer, ActivityTask, ActivitySubmission, YellowCard, ChatSession, ChatMessage, 
     MiniTeamMembership
 )
 
@@ -406,6 +408,7 @@ class RecruitmentApplicationListCreateView(generics.ListCreateAPIView):
         # Обычный список без архива, ?archived=true отдаёт только архив
         show_archived = self.request.query_params.get("archived") == "true"
         queryset = RecruitmentApplication.objects.filter(is_archived=show_archived).order_by("-created_at")
+        queryset = queryset.prefetch_related("files", "recruitment__questions", "volunteer")
 
         is_management = user.is_superuser or getattr(user, "role", "") in ["admin", "president"]
         if not is_management:
@@ -419,68 +422,30 @@ class RecruitmentApplicationListCreateView(generics.ListCreateAPIView):
 
     def post(self, request, *args, **kwargs):
         try:
-            recruitment_slug = request.data.get('recruitment_slug')
-            
-            if not recruitment_slug or recruitment_slug == 'undefined':
-                recruitment = Recruitment.objects.first()
-            else:
-                recruitment = Recruitment.objects.filter(slug=recruitment_slug).first()
-                if not recruitment:
-                    recruitment = Recruitment.objects.first()
-            
-            if not recruitment:
-                return Response(
-                    {"error": "В базе данных нет ни одного набора (Recruitment). Создайте его в админке."}, 
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            answers_raw = request.data.get('answers', '{}')
-            
-            if isinstance(answers_raw, str):
-                answers = json.loads(answers_raw) if answers_raw else {}
-            elif isinstance(answers_raw, dict):
-                answers = answers_raw
-            else:
-                answers = {}
-
-            app = RecruitmentApplication.objects.create(
-                recruitment=recruitment, 
-                answers=answers,
-                volunteer=request.user if request.user.is_authenticated else None
+            app = submit_application(
+                slug=request.data.get('recruitment_slug'),
+                raw_answers=request.data.get('answers', '{}'),
+                files=request.FILES,
+                volunteer=request.user if request.user.is_authenticated else None,
             )
+        except FormError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"status": "success", "id": app.id}, status=status.HTTP_201_CREATED)
 
-            for key in request.FILES:
-                clean_label = key.replace('TEXT__', '').replace('FILE__', '').replace('file_', '')
-                for f in request.FILES.getlist(key):
-                    RecruitmentAttachment.objects.create(
-                        application=app,
-                        file=f,
-                        label=clean_label
-                    )
-
-            return Response({"status": "success", "id": app.id}, status=status.HTTP_201_CREATED)
-        except json.JSONDecodeError:
-            return Response({"error": "Некорректный формат ответов"}, status=status.HTTP_400_BAD_REQUEST)
-
-class RecruitmentApplicationUpdateStatusView(generics.UpdateAPIView):
+class RecruitmentApplicationUpdateStatusView(generics.GenericAPIView):
     queryset = RecruitmentApplication.objects.all()
     serializer_class = RecruitmentApplicationSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsManagement]
 
     def patch(self, request, *args, **kwargs):
         instance = self.get_object()
-        is_management = request.user.is_superuser or getattr(request.user, "role", "") in ["admin", "president"]
-        
-        if not is_management:
-            return Response({"error": "Нет прав для управления заявками"}, status=status.HTTP_403_FORBIDDEN)
-
         new_status = request.data.get("status")
-        if new_status in dict(RecruitmentApplication.STATUS_CHOICES).keys():
-            instance.status = new_status
-            instance.save()
-            return Response(self.get_serializer(instance).data)
-        
-        return Response({"error": "Неверный статус"}, status=status.HTTP_400_BAD_REQUEST)
+        if new_status not in dict(RecruitmentApplication.STATUS_CHOICES):
+            return Response({"error": "Неверный статус"}, status=status.HTTP_400_BAD_REQUEST)
+
+        instance.status = new_status
+        instance.save(update_fields=["status"])
+        return Response(self.get_serializer(instance).data)
 
 class RecruitmentApplicationArchiveView(APIView):
     """Отправить заявку в архив или вернуть обратно: PATCH {"is_archived": true/false}."""
@@ -515,12 +480,7 @@ class ActiveRecruitmentView(generics.GenericAPIView):
     serializer_class = RecruitmentSerializer  # <-- ДОБАВЛЕНО ЗДЕСЬ
 
     def get(self, request, *args, **kwargs):
-        now = timezone.now()
-        # Ищем набор, который уже начался и еще не закончился (или бессрочный)
-        active_recruitment = Recruitment.objects.filter(
-            models.Q(start_date__lte=now) | models.Q(start_date__isnull=True),
-            models.Q(end_date__gte=now) | models.Q(end_date__isnull=True)
-        ).first()
+        active_recruitment = open_recruitments().first()
 
         if active_recruitment:
             serializer = RecruitmentSerializer(active_recruitment)
@@ -551,53 +511,17 @@ class AcceptedVolunteersPDFView(APIView):
         if not queryset.exists():
             return Response({"error": "Нет принятых заявок для формирования PDF"}, status=status.HTTP_404_NOT_FOUND)
 
-        # --- СОЗДАЕМ КАРТУ ВОПРОСОВ ---
-        # Расшифровываем ключи q_1, q_2 в реальные названия вопросов из базы
-        all_questions = RecruitmentQuestion.objects.all()
-        q_map = {f"q_{q.id}": q.label.lower() for q in all_questions}
-        # ------------------------------
-
         start_time = datetime.strptime('10:00', '%H:%M')
         batch_size = 30 
         time_increment = timedelta(minutes=30) 
 
         data = [["ФИО", "Номер телефона", "Время"]]
 
-        for index, app in enumerate(queryset):
+        for index, app in enumerate(queryset.prefetch_related('recruitment__questions')):
             batch_number = index // batch_size
             current_time = (start_time + batch_number * time_increment).strftime('%H:%M')
 
-            answers = app.answers or {}
-            fio = None
-            phone = None
-
-            # 1. Пытаемся найти ФИО и Телефон по тексту вопроса
-            for key, val in answers.items():
-                label = q_map.get(key, key.lower()) # Получаем текст вопроса (например "укажите ваше фио")
-                
-                # Игнорируем массивы (множественный выбор)
-                if isinstance(val, list): 
-                    continue
-
-                if any(word in label for word in ['имя', 'фио', 'name', 'фамилия']):
-                    fio = val
-                elif any(word in label for word in ['телефон', 'номер', 'phone', 'контакт']):
-                    phone = val
-
-            # 2. ЖЕЛЕЗОБЕТОННЫЙ ФОЛЛБЕК (как ты и просил)
-            # Если по названиям не нашлось, просто берем 1-й ответ как имя, 2-й как телефон
-            vals = list(answers.values())
-            
-            if not fio and len(vals) > 0:
-                fio = str(vals[0]) if not isinstance(vals[0], list) else "Не указано"
-                
-            if not phone and len(vals) > 1:
-                phone = str(vals[1]) if not isinstance(vals[1], list) else "Не указано"
-
-            # Заполняем пропуски
-            fio = fio or "Не указано"
-            phone = phone or "Не указано"
-
+            fio, phone = name_and_phone(app)
             data.append([fio, phone, current_time])
 
         buffer = io.BytesIO()
@@ -1206,31 +1130,6 @@ def apply_distribution(request):
 
     return Response({"message": f"Успешно выполнено: {action}"})
 
-def extract_fio_and_phone(app, q_map):
-    answers = app.answers or {}
-    fio = None
-    phone = None
-
-    # Ищем по тексту вопроса
-    for key, val in answers.items():
-        label = q_map.get(key, key.lower())
-        if isinstance(val, list): continue
-
-        if any(word in label for word in ['имя', 'фио', 'name', 'фамилия']):
-            fio = val
-        elif any(word in label for word in ['телефон', 'номер', 'phone', 'контакт']):
-            phone = val
-
-    # Фолбэк: берем просто 1-й и 2-й ответы
-    vals = list(answers.values())
-    if not fio and len(vals) > 0:
-        fio = str(vals[0]) if not isinstance(vals[0], list) else "Не указано"
-    if not phone and len(vals) > 1:
-        phone = str(vals[1]) if not isinstance(vals[1], list) else "Не указано"
-
-    return fio or "Не указано", phone or "Не указано"
-
-
 # ==========================================
 # 1. ТАБЛИЦА: 3 этап (С номерами, без времени, по алфавиту)
 # ==========================================
@@ -1253,13 +1152,10 @@ class Stage3TablePDFView(APIView):
         if not queryset.exists():
             return Response({"error": "Нет заявок на 3 этапе"}, status=status.HTTP_404_NOT_FOUND)
 
-        all_questions = RecruitmentQuestion.objects.all()
-        q_map = {f"q_{q.id}": q.label.lower() for q in all_questions}
-
         # Собираем данные
         extracted_data = []
-        for app in queryset:
-            fio, phone = extract_fio_and_phone(app, q_map)
+        for app in queryset.prefetch_related('recruitment__questions'):
+            fio, phone = name_and_phone(app)
             extracted_data.append((fio, phone))
 
         # СОРТИРОВКА ПО АЛФАВИТУ (по ФИО)
@@ -1322,13 +1218,10 @@ class Stage3SimpleListPDFView(APIView):
         if not queryset.exists():
             return Response({"error": "Нет заявок на 3 этапе"}, status=status.HTTP_404_NOT_FOUND)
 
-        all_questions = RecruitmentQuestion.objects.all()
-        q_map = {f"q_{q.id}": q.label.lower() for q in all_questions}
-
         # Собираем только ФИО
         names = []
-        for app in queryset:
-            fio, _ = extract_fio_and_phone(app, q_map)
+        for app in queryset.prefetch_related('recruitment__questions'):
+            fio, _ = name_and_phone(app)
             names.append(fio)
 
         # СОРТИРОВКА ПО АЛФАВИТУ
@@ -1358,7 +1251,7 @@ class Stage3SimpleListPDFView(APIView):
         
         # Генерируем абзацы с именами
         for name in names:
-            elements.append(Paragraph(name, list_style))
+            elements.append(Paragraph(escape(name), list_style))
 
         doc.build(elements)
         buffer.seek(0)

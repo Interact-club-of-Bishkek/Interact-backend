@@ -19,6 +19,7 @@ pywebpush>=2.0,<3
 
 # --- Файлы, PDF и Excel ---
 pillow>=11.1.0
+pillow-heif>=0.21,<2  # фото HEIC с iPhone в анкетах
 reportlab==4.2.5
 openpyxl==3.1.2
 

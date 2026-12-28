@@ -497,14 +497,19 @@
             let options = `<option value="all">⚡ Все направления</option>`;
             
             const apps = currentApps();
-            const key = state.activeTab === 'commands' ? 'command_title' : 'recruitment_title'; 
-            
-            const uniqueTitles = [...new Set(apps.map(a => a[key] || a.recruitment_slug).filter(Boolean))];
+            // Наборы различаем по адресу (slug): по нему же сервер отбирает заявки для PDF
+            const titles = new Map(apps.map(a => state.activeTab === 'commands'
+                ? [a.command_title, a.command_title]
+                : [a.recruitment_slug, a.recruitment_title || a.recruitment_slug]));
+            titles.delete(undefined);
+            titles.delete(null);
+            titles.delete('');
+            const uniqueTitles = [...titles.keys()];
             
             if (uniqueTitles.length === 0 && state.activeTab === 'volunteers') {
                 options = `<option value="all">Общий набор</option>`;
             } else {
-                uniqueTitles.forEach(title => { options += `<option value="${title}">${title}</option>`; });
+                titles.forEach((title, value) => { options += `<option value="${esc(value)}">${esc(title)}</option>`; });
             }
             
             select.innerHTML = options;
@@ -569,10 +574,10 @@
                 return `
                 <div class="app-card p-5 md:p-6 border-l-4 ${state.activeStatus === 'archive' ? 'border-l-gray-500' : 'border-l-primary'}" onclick="openModal(${index})">
                     <div class="flex justify-between items-start mb-3 md:mb-4 gap-2">
-                        <span class="text-[9px] font-black uppercase px-2 py-1 bg-white/10 text-white rounded truncate">${app.command_title || 'Команда'}</span>
+                        <span class="text-[9px] font-black uppercase px-2 py-1 bg-white/10 text-white rounded truncate">${esc(app.command_title || 'Команда')}</span>
                         <span class="text-[10px] text-gray-500 shrink-0">${new Date(app.created_at).toLocaleDateString()}</span>
                     </div>
-                    <h4 class="text-lg md:text-xl font-bold text-white mb-2 line-clamp-1">${name}</h4>
+                    <h4 class="text-lg md:text-xl font-bold text-white mb-2 line-clamp-1">${esc(name)}</h4>
                     ${cardFooterHtml(app, 'Нажмите, чтобы просмотреть анкету...', index)}
                 </div>
                 `;
@@ -584,8 +589,7 @@
             const filtered = currentApps().filter(a => {
                 const name = extractName(a).toLowerCase();
                 const statusMatch = matchesStatus(a);
-                const titleMatch = a.recruitment_title || a.recruitment_slug || 'all';
-                const filterMatch = state.filterValue === 'all' || titleMatch === state.filterValue;
+                const filterMatch = state.filterValue === 'all' || a.recruitment_slug === state.filterValue;
                 const searchMatch = state.searchQuery === '' || name.includes(state.searchQuery);
                 return statusMatch && filterMatch && searchMatch;
             });
@@ -609,10 +613,10 @@
                 return `
                 <div class="app-card p-5 md:p-6 border-l-4 ${borderColor}" onclick="openModal(${index})">
                     <div class="flex justify-between items-start mb-3 md:mb-4 gap-2">
-                        <span class="text-[9px] font-black uppercase px-2 py-1 bg-white/10 text-white rounded truncate">${recruitTitle}</span>
+                        <span class="text-[9px] font-black uppercase px-2 py-1 bg-white/10 text-white rounded truncate">${esc(recruitTitle)}</span>
                         <span class="text-[10px] text-gray-500 shrink-0">${new Date(app.created_at).toLocaleDateString()}</span>
                     </div>
-                    <h4 class="text-lg md:text-xl font-bold text-white mb-1 line-clamp-1">${name}</h4>
+                    <h4 class="text-lg md:text-xl font-bold text-white mb-1 line-clamp-1">${esc(name)}</h4>
                     ${cardFooterHtml(app, 'Посмотреть ответы...', index)}
                 </div>
                 `;
@@ -652,10 +656,10 @@
                     answersHtml += `
                     <div class="mb-6">
                         <p class="text-[10px] text-primary uppercase font-black mb-2 tracking-widest flex items-center gap-2">
-                            <span class="w-2 h-2 rounded-full bg-primary/50 shrink-0"></span> ${question}
+                            <span class="w-2 h-2 rounded-full bg-primary/50 shrink-0"></span> ${esc(question)}
                         </p>
                         <div class="bg-white/5 p-4 rounded-xl border border-white/5 text-sm italic text-gray-200 leading-relaxed shadow-inner whitespace-pre-line">
-                            ${(answer !== null && answer !== undefined && answer !== "") ? answer : "—"}
+                            ${(answer !== null && answer !== undefined && answer !== "") ? esc(answer) : "—"}
                         </div>
                     </div>`;
                 }
@@ -668,13 +672,13 @@
                 app.files.forEach(f => {
                     if (!f.file) return;
                     let fileUrl = f.file.replace(/^https?:\/\/[^\/]+/, ''); 
-                    fileUrl = window.location.origin + fileUrl;
+                    fileUrl = esc(window.location.origin + fileUrl);
                     const isImage = /\.(jpg|jpeg|png|webp|gif|bmp|svg)(\?.*)?$/i.test(fileUrl);
                     
                     if (isImage) {
-                        answersHtml += `<div class="mb-3"><p class="text-[10px] text-gray-400 mb-1 uppercase font-semibold">${f.label || 'Фотография'}</p><a href="${fileUrl}" target="_blank" class="block overflow-hidden rounded-xl border border-white/10 group bg-black/40"><img src="${fileUrl}" alt="Файл" class="w-full max-h-60 object-contain group-hover:scale-105 transition duration-300"></a></div>`;
+                        answersHtml += `<div class="mb-3"><p class="text-[10px] text-gray-400 mb-1 uppercase font-semibold">${esc(f.label || 'Фотография')}</p><a href="${fileUrl}" target="_blank" class="block overflow-hidden rounded-xl border border-white/10 group bg-black/40"><img src="${fileUrl}" alt="Файл" class="w-full max-h-60 object-contain group-hover:scale-105 transition duration-300"></a></div>`;
                     } else {
-                        answersHtml += `<a href="${fileUrl}" target="_blank" class="flex items-center gap-3 p-3 bg-white/5 rounded-xl hover:bg-white/10 transition border border-white/5"><div class="w-10 h-10 rounded-lg bg-primary/20 text-primary flex items-center justify-center text-base"><i class="fas fa-file"></i></div><div class="overflow-hidden"><p class="text-sm font-bold text-white truncate">${f.label || 'Документ'}</p><p class="text-xs text-primary mt-0.5">Открыть файл <i class="fas fa-external-link-alt ml-1"></i></p></div></a>`;
+                        answersHtml += `<a href="${fileUrl}" target="_blank" class="flex items-center gap-3 p-3 bg-white/5 rounded-xl hover:bg-white/10 transition border border-white/5"><div class="w-10 h-10 rounded-lg bg-primary/20 text-primary flex items-center justify-center text-base"><i class="fas fa-file"></i></div><div class="overflow-hidden"><p class="text-sm font-bold text-white truncate">${esc(f.label || 'Документ')}</p><p class="text-xs text-primary mt-0.5">Открыть файл <i class="fas fa-external-link-alt ml-1"></i></p></div></a>`;
                     }
                 });
                 answersHtml += `</div>`;
@@ -802,15 +806,18 @@
 
             let url = endpoint;
             if (state.filterValue !== 'all') {
-                url += `?slug=${state.filterValue}`;
+                url += `?slug=${encodeURIComponent(state.filterValue)}`;
             }
 
             authFetch(url, {
                 method: 'GET',
                 headers: { 'Authorization': `Bearer ${state.token}` }
             })
-            .then(res => {
-                if (!res.ok) throw new Error("Ошибка при формировании PDF");
+            .then(async res => {
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.error || "Не удалось скачать PDF");
+                }
                 return res.blob();
             })
             .then(blob => {
@@ -825,7 +832,7 @@
                 a.remove();
             })
             .catch(err => {
-                showToast("Не удалось скачать PDF", "error");
+                showToast(err.message || "Не удалось скачать PDF", "error");
             });
         }
 

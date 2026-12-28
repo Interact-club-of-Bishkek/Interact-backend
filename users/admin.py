@@ -5,7 +5,8 @@ from django.db.models import Q, TextField
 from django.db.models.functions import Cast
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
-from django.utils.html import format_html
+from django.utils import timezone
+from django.utils.html import format_html, format_html_join
 from django.urls import reverse
 from .models import (
     ChatSession, ChatMessage, RecruitmentQuestion, Volunteer, 
@@ -13,8 +14,7 @@ from .models import (
     Attendance, YellowCard, AppSettings, MiniTeam, MiniTeamMembership, SponsorTask,
     Recruitment, RecruitmentApplication, RecruitmentAttachment, recalc_points_for
 )
-
-from django.utils.safestring import mark_safe
+from .recruitment import answer_rows, applicant_name, file_label
 
 # --- НАСТРОЙКИ ШАПКИ АДМИНКИ ---
 admin.site.site_header = "Управление Волонтерами"
@@ -312,6 +312,9 @@ class YellowCardAdmin(admin.ModelAdmin):
     autocomplete_fields = ['volunteer', 'issued_by']
 
 
+IMAGE_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.gif', '.webp')
+
+
 class RecruitmentQuestionInline(admin.StackedInline):
     model = RecruitmentQuestion
     extra = 0  
@@ -340,7 +343,7 @@ class RecruitmentAttachmentInline(admin.TabularInline):
 
     def preview(self, obj):
         if not obj.file: return "—"
-        if obj.file.url.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp')):
+        if obj.file.url.lower().endswith(IMAGE_EXTENSIONS):
             return format_html('<a href="{}" target="_blank"><img src="{}" style="height:50px;"></a>', obj.file.url, obj.file.url)
         return format_html('<a href="{}" target="_blank">📄 Скачать</a>', obj.file.url)
     preview.short_description = "Превью"
@@ -363,8 +366,10 @@ class RecruitmentAdmin(admin.ModelAdmin):
     )
 
     def dates_display(self, obj):
-        s = obj.start_date.strftime('%d.%m.%y %H:%M') if obj.start_date else "Открыто"
-        e = obj.end_date.strftime('%d.%m.%y %H:%M') if obj.end_date else "Бессрочно"
+        def local(moment):
+            return timezone.localtime(moment).strftime('%d.%m.%y %H:%M')
+        s = local(obj.start_date) if obj.start_date else "Открыто"
+        e = local(obj.end_date) if obj.end_date else "Бессрочно"
         return f"{s} — {e}"
     dates_display.short_description = "Период приема"
 
@@ -387,6 +392,9 @@ class RecruitmentApplicationAdmin(admin.ModelAdmin):
     search_fields = ('volunteer__name', 'volunteer__login')
 
     actions = ['mark_accepted', 'mark_rejected', 'mark_archived', 'unmark_archived']
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related('files', 'recruitment__questions', 'volunteer')
 
     # 👈 2. Умный поиск (ищет и в профиле, и внутри JSON-ответов)
     def get_search_results(self, request, queryset, search_term):
@@ -420,29 +428,12 @@ class RecruitmentApplicationAdmin(admin.ModelAdmin):
     is_archived_badge.short_description = "Архив"
 
     def volunteer_display(self, obj):
-        # 1. Пытаемся достать ФИО из JSON ответов (в первую очередь)
-        if obj.answers and isinstance(obj.answers, dict):
-            # Сначала пытаемся найти вопрос по ключевым словам
-            for k, v in obj.answers.items():
-                if any(word in k.lower() for word in ['имя', 'фио', 'name', 'фамилия']):
-                    if isinstance(v, str) and v.strip():
-                        return v
-            
-            # Если по словам не нашли, просто берем самый первый ответ (как вы и просили)
-            vals = list(obj.answers.values())
-            if vals and isinstance(vals[0], str):
-                return vals[0]
-                
-        # 2. Фолбек: если анкета пустая, но есть привязанный аккаунт
-        if hasattr(obj, 'volunteer') and obj.volunteer:
-            return f"{obj.volunteer.name} (@{obj.volunteer.login})"
-            
-        return "Гость"
+        return applicant_name(obj)
     volunteer_display.short_description = "Кандидат"
 
     def status_badge(self, obj):
-        colors = {'pending': '#f59e0b', 'accepted': '#10b981', 'rejected': '#ef4444'}
-        labels = {'pending': '⏳ Ожидает', 'accepted': '✅ Принят', 'rejected': '❌ Отказ'}
+        colors = {'pending': '#f59e0b', 'accepted': '#10b981', 'rejected': '#ef4444', 'stage_3': '#8b5cf6'}
+        labels = {'pending': '⏳ Ожидает', 'accepted': '✅ Принят', 'rejected': '❌ Отказ', 'stage_3': '🎯 3 этап'}
         return format_html(
             '<span style="background:{}; color:white; padding:4px 8px; border-radius:12px; font-weight:bold;">{}</span>',
             colors.get(obj.status, '#666'),
@@ -451,122 +442,33 @@ class RecruitmentApplicationAdmin(admin.ModelAdmin):
     status_badge.short_description = "Статус"
 
     def answers_table(self, obj):
+        # Анкету заполняет кто угодно, поэтому всё выводим только через format_html
+        rows = []
+        for _, label, value in answer_rows(obj):
+            text = ", ".join(map(str, value)) if isinstance(value, list) else str(value if value is not None else "")
+            rows.append((label, self._file_html(text) if self._is_media_photo(text) else text or "—"))
+        rows += [(file_label(obj, f), self._file_html(f.file.url)) for f in obj.files.all() if f.file]
+        if not rows:
+            return "Нет ответов"
+        body = format_html_join("", (
+            '<tr style="border-bottom:1px solid rgba(128,128,128,0.2);vertical-align:top;color:inherit;">'
+            '<td style="padding:14px 10px;width:35%;font-weight:600;">{}</td>'
+            '<td style="padding:14px 10px;white-space:pre-line;">{}</td></tr>'
+        ), rows)
+        return format_html('<table style="width:100%;border-collapse:collapse;font-size:14px;">{}</table>', body)
 
-        attachments_list = list(obj.files.all())
-        
-        # Собираем все URL из таблицы вложений в список
-        all_attachment_urls = [att.file.url for att in attachments_list if att.file]
+    @staticmethod
+    def _is_media_photo(text):
+        return text.startswith(('/media/', 'https://', 'http://')) and '/media/' in text and text.lower().endswith(IMAGE_EXTENSIONS)
 
-        # =========================================================
-        # 🔍 ДИАГНОСТИЧЕСКАЯ ПАНЕЛЬ (Покажет правду прямо в админке)
-        # =========================================================
-        rendered_urls = set()
-        if not obj.answers and not attachments_list:
-            return mark_safe("Нет ответов")
-        html = '<table style="width:100%; border-collapse: collapse;">'
-        
-        # 2. Выводим ответы из JSON анкеты
-        if obj.answers:
-            for k, v in obj.answers.items():
-                label = k
-                question = None
+    @staticmethod
+    def _file_html(url):
+        if url.lower().endswith(IMAGE_EXTENSIONS):
+            return format_html(
+                '<a href="{0}" target="_blank" title="Открыть оригинал"><img src="{0}" '
+                'style="display:block;max-width:100%;max-height:500px;border-radius:10px;"></a>', url)
+        return format_html('<a href="{}" target="_blank" style="color:#3b82f6;font-weight:bold;">Скачать / Открыть файл</a>', url)
 
-                if k.startswith('q_') and k[2:].isdigit():
-                    question = RecruitmentQuestion.objects.filter(id=k[2:]).first()
-                    if question: 
-                        label = question.label
-                
-                if isinstance(v, list):
-                    v = ", ".join(map(str, v))
-                
-                val_str = str(v).strip()
-                matched_url = None
-
-                # --- АГРЕССИВНЫЙ ПОИСК КАРТИНКИ ---
-                # 1) Если само значение содержит ссылку или путь к файлу
-                is_file_path = (
-                    any(ext in val_str.lower() for ext in ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg']) or
-                    '/media/' in val_str or
-                    '/recruitments/' in val_str or
-                    val_str.startswith('http://') or
-                    val_str.startswith('https://')
-                )
-                if is_file_path:
-                    matched_url = val_str
-                
-                # 2) Если это вопрос с типом "photo" (или в названии есть слово фото/photo), берём первый свободный URL из базы
-                elif (question and getattr(question, 'field_type', '') == 'photo') or ('фото' in label.lower()) or ('photo' in label.lower()):
-                    for url in all_attachment_urls:
-                        if url not in rendered_urls:
-                            matched_url = url
-                            break
-                # ----------------------------------
-
-                if matched_url:
-                    rendered_urls.add(matched_url)
-                    v_formatted = f'''
-                        <div style="margin: 10px 0;">
-                            <a href="{matched_url}" target="_blank" title="Нажмите, чтобы открыть оригинал">
-                                <img src="{matched_url}" style="max-height: 800px; max-width: 950px; width: 100%; border-radius: 10px; object-fit: contain; border: 2px solid rgba(128,128,128,0.3); background: rgba(0,0,0,0.05); padding: 6px; box-shadow: 0 4px 14px rgba(0,0,0,0.18);" />
-                            </a>
-                        </div>
-                    '''
-                else:
-                    v_formatted = val_str
-                
-                # color: inherit и opacity: 0.9 решают проблему с черным текстом в темной теме Jazzmin
-                html += f'''
-                    <tr style="border-bottom: 1px solid rgba(128,128,128,0.2);">
-                        <td style="padding: 14px 10px; width: 35%; opacity: 0.9; font-weight: 600; font-size: 14px; vertical-align: top; color: inherit;">{label}</td>
-                        <td style="padding: 14px 10px; vertical-align: top; font-size: 14px; font-weight: 500; color: inherit;">{v_formatted}</td>
-                    </tr>
-                '''
-
-        # 3. Если в базе вложений остались фото, которые не привязались к вопросам — выводим их в конце таблицы
-        for url in all_attachment_urls:
-            if url in rendered_urls:
-                continue
-                
-            is_img = any(ext in url.lower() for ext in ['.jpg', '.jpeg', '.png', '.webp', '.gif'])
-            if is_img:
-                v_formatted = f'''
-                <div style="margin: 10px 0; max-width: 520px; overflow: hidden;">
-                    <a href="{url}" target="_blank" title="Нажмите, чтобы открыть оригинал">
-                        <img src="{url}" style="
-                            display: block;
-                            max-height: 500px;
-                            max-width: 500px;
-                            width: auto;
-                            height: auto;
-                            border-radius: 10px;
-                            object-fit: contain;
-                            border: 2px solid rgba(128,128,128,0.3);
-                            background: rgba(0,0,0,0.05);
-                            padding: 6px;
-                            box-shadow: 0 4px 14px rgba(0,0,0,0.18);
-                        ">
-                    </a>
-                </div>
-                '''
-            else:
-                v_formatted = f'<a href="{url}" target="_blank" style="color: #3b82f6; text-decoration: underline; font-weight: bold; font-size: 14px;">Скачать / Открыть файл</a>'
-                
-            html += f'''
-                <tr style="border-bottom: 1px solid rgba(128,128,128,0.2);">
-                    <td style="
-                        padding: 14px 10px;
-                        vertical-align: top;
-                        color: inherit;
-                        max-width: 550px;
-                        overflow: hidden;
-                    ">
-                    <td style="padding: 14px 10px; vertical-align: top; color: inherit;">{v_formatted}</td>
-                </tr>
-            '''
-
-        html += '</table>'
-        return mark_safe(html)
-        
     answers_table.short_description = "Ответы пользователя"
 
     @admin.action(description="✅ Принять выбранные заявки")
