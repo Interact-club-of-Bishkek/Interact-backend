@@ -122,6 +122,10 @@ class SearchEngineTests(TestCase):
                 html = re.sub(r"(?s)<!--email_off-->.*?<!--/email_off-->|<script.*?</script>", "", html)
                 self.assertNotRegex(html, r"[\w.]+@[\w-]+\.[a-z]{2,}")
 
+    def test_volunteer_page_leads_to_the_game(self):
+        self.assertContains(self.client.get("/volunteer/"), 'href="/game/"')
+        self.assertContains(self.client.get("/game/"), "js/game-1/main.js")
+
     def test_unknown_project_returns_404(self):
         self.assertEqual(self.client.get("/projects/net-takogo/").status_code, 404)
 
