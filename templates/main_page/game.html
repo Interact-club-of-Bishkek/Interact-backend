@@ -14,567 +14,170 @@
     gtag('config', 'G-7Z6NZE9HKP');
     </script>
     
-    <meta name="description" content="Бесплатная браузерная игра Interact Club of Bishkek: бери ресурсы у спонсоров, неси их нуждающимся и пройди 8 локаций клуба.">
+    <meta name="description" content="Бесплатная 3D-игра Interact Club of Bishkek: беги по Бишкеку, собирай помощь и пройди шесть настоящих проектов клуба. Играть можно с телефона.">
     <meta name="keywords" content="благотворительность, помощь, интеракт, Interact Club, Bishkek, Бишкек, волонтерство, волонтеры, социальные проекты, помощь детям, Rotary International, клуб">
     <meta name="robots" content="index, follow">
     <meta name="author" content="Interact Club of Bishkek">
     <meta name="google-site-verification" content="5HU02qzphZQdQWPcZeK2JNaSeLfDP-TxWti-N11pftw" />
     
     <meta property="og:title" content="Игра о волонтёрах Бишкека | Interact Club of Bishkek">
-    <meta property="og:description" content="Бесплатная браузерная игра Interact Club of Bishkek: бери ресурсы у спонсоров, неси их нуждающимся и пройди 8 локаций клуба.">
+    <meta property="og:description" content="Бесплатная 3D-игра Interact Club of Bishkek: беги по Бишкеку, собирай помощь и пройди шесть настоящих проектов клуба. Играть можно с телефона.">
     {% include "main_page/_seo.html" %}
 
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Interact Club of Bishkek | Благотворительность">
-    <meta name="twitter:description" content="Официальный сайт клуба волонтеров. Благотворительность, социальные проекты и помощь нуждающимся.">
+    <meta name="twitter:title" content="Игра о волонтёрах Бишкека | Interact Club of Bishkek">
+    <meta name="twitter:description" content="Бесплатная 3D-игра Interact Club of Bishkek: беги по Бишкеку, собирай помощь и пройди шесть настоящих проектов клуба. Играть можно с телефона.">
     <meta name="twitter:image" content="{% static 'img/logo.png' %}">
     
-    <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant:wght@400;600;700&family=Geologica:wght@300;400;500;600&display=swap" rel="stylesheet">
-    
+    <link href="https://fonts.googleapis.com/css2?family=Geologica:wght@400;500;700;800&display=swap" rel="stylesheet">
     <link rel="icon" type="image/png" href="{% static 'img/logo.png' %}">
-    
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;900&display=swap');
+        * { box-sizing: border-box; margin: 0; }
+        [hidden] { display: none !important; }
+        html, body { height: 100%; overflow: hidden; background: #cfe6f6; overscroll-behavior: none; }
+        body { font-family: 'Geologica', sans-serif; color: #10233d; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+        #scene { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+        button, a { font: inherit; color: inherit; }
+        button { border: 0; cursor: pointer; }
+        :focus-visible { outline: 3px solid #d9b45a; outline-offset: 3px; }
 
-        body {
-            margin: 0; padding: 0;
-            background-color: #050505;
-            width: 100vw; height: 100vh;
-            overflow: hidden; touch-action: none; /* Запрет свайпов и зума */
-            font-family: 'Nunito', sans-serif;
-            display: flex; justify-content: center; align-items: center;
+        .top { position: fixed; z-index: 3; top: max(12px, env(safe-area-inset-top)); left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; }
+        .top > * { pointer-events: auto; }
+        .round { width: 44px; height: 44px; border-radius: 50%; background: #fff; color: #0f5997; display: grid; place-items: center; text-decoration: none; font-size: 17px; }
+        .round:hover { background: #e8f1fa; }
+
+        #hud { position: fixed; z-index: 2; top: max(12px, env(safe-area-inset-top)); left: 68px; right: 120px; pointer-events: none; }
+        .line { display: flex; align-items: center; gap: 12px; height: 44px; max-width: 520px; margin: 0 auto; }
+        .got { display: flex; align-items: center; gap: 7px; background: #fff; border-radius: 22px; height: 44px; padding: 0 15px 0 9px; font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; }
+        .got svg { width: 28px; height: 28px; }
+        #count { display: inline-block; min-width: 1.3em; }
+        #hud-name { font-size: 14px; font-weight: 700; white-space: nowrap; color: #fff; text-shadow: 0 1px 4px rgba(9, 30, 60, .8); }
+        .track { flex: 1; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, .55); overflow: hidden; }
+        #bar { height: 100%; background: #0f5997; transform: scaleX(0); transform-origin: left; }
+        .under { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 520px; margin: 8px auto 0; }
+        #hearts { display: flex; gap: 5px; font-size: 18px; color: #e2362f; filter: drop-shadow(0 1px 1px rgba(255, 255, 255, .7)); }
+        #hearts .off { color: rgba(16, 35, 61, .28); }
+
+        #hint { position: fixed; z-index: 2; left: 50%; bottom: calc(6% + env(safe-area-inset-bottom)); transform: translate(-50%, 10px); width: max-content; max-width: calc(100vw - 40px); padding: 12px 20px; border-radius: 14px; background: #0f5997; color: #fff; font-weight: 700; font-size: 17px; text-align: center; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; }
+        #hint.on { opacity: 1; transform: translate(-50%, 0); }
+
+        .card { position: fixed; z-index: 2; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(430px, calc(100vw - 28px)); max-height: calc(100dvh - 84px); overflow-y: auto; background: #fff; border-radius: 22px; padding: 24px 22px 22px; box-shadow: 0 14px 40px rgba(12, 40, 78, .25); }
+        .card h1 { font-size: 31px; line-height: 1.08; font-weight: 800; letter-spacing: -.02em; color: #0f5997; }
+        .card h2 { font-size: 27px; line-height: 1.12; font-weight: 800; letter-spacing: -.015em; color: #0f5997; }
+        .card p { margin-top: 10px; font-size: 16px; line-height: 1.45; color: #34465f; }
+        .card .step { margin: 0 0 4px; font-size: 14px; font-weight: 500; color: #7d6325; }
+        .go { display: block; width: 100%; margin-top: 18px; padding: 15px 18px; border-radius: 14px; background: #0f5997; color: #fff; font-weight: 700; font-size: 18px; text-align: center; text-decoration: none; }
+        .go:hover { background: #0b4a80; }
+        .alt { display: block; width: 100%; margin-top: 8px; padding: 12px; border-radius: 14px; background: #edf4fa; color: #0f5997; font-weight: 700; font-size: 16px; text-align: center; text-decoration: none; }
+        .alt:hover { background: #dfebf6; }
+        fieldset { border: 0; padding: 0; margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        fieldset legend { font-size: 14px; font-weight: 500; margin-bottom: 7px; color: #34465f; }
+        fieldset label { position: relative; padding: 11px; border-radius: 12px; background: #edf4fa; font-weight: 700; text-align: center; cursor: pointer; }
+        fieldset input { position: absolute; opacity: 0; }
+        fieldset label:has(:checked) { background: #dbe9f6; box-shadow: inset 0 0 0 2px #0f5997; color: #0f5997; }
+        fieldset label:has(:focus-visible) { outline: 3px solid #d9b45a; }
+        #stars { display: flex; gap: 8px; font-size: 34px; color: #dba931; margin-bottom: 12px; }
+        #stars .off { color: #dde4ec; }
+        #result-items { font-weight: 700; color: #10233d; }
+
+        @media (min-aspect-ratio: 9/10) {
+            .card { left: auto; right: 6vw; bottom: 50%; transform: translateY(50%); }
         }
-
-        #game-wrapper {
-            position: absolute; top: 0; left: 0;
-            width: 100vw; height: 100vh;
-            display: flex; justify-content: center; align-items: center;
-            overflow: hidden;
-        }
-
-        /* ИДЕАЛЬНАЯ АДАПТАЦИЯ: Максимальный размер при сохранении пропорций 8:5 */
-        canvas {
-            width: 100vw; 
-            height: 100vh;
-            max-width: calc(100vh * (8 / 5));
-            max-height: calc(100vw * (5 / 8));
-            background-color: #000;
-            image-rendering: pixelated; 
-            cursor: pointer;
-            box-shadow: 0 0 40px rgba(37, 99, 235, 0.2);
-        }
-
-        /* Плавающий компактный интерфейс ПОВЕРХ игры */
-        #ui {
-            position: absolute;
-            top: 15px; left: 50%; transform: translateX(-50%);
-            display: flex; gap: 20px;
-            background: rgba(255, 255, 255, 0.95); padding: 8px 25px;
-            border-radius: 30px; box-shadow: 0 10px 20px rgba(0,0,0,0.5);
-            border: 4px solid #2563EB; z-index: 10; align-items: center; 
-            width: auto; /* Ширина аккуратно подстраивается под содержимое */
-            justify-content: center; box-sizing: border-box;
-        }
-
-        .level-badge {
-            background: #2563EB; color: white; padding: 8px 16px;
-            border-radius: 15px; font-weight: 900; font-size: 14px; transition: background 0.5s;
-        }
-
-        .score-box { text-align: center; }
-        .score-title { color: #666; font-size: 11px; text-transform: uppercase; font-weight: 900; }
-        .score-value { font-size: 24px; font-weight: 900; }
-        #res-val { color: #F59E0B; }
-        #help-val { color: #10B981; }
-
-        .controls-hint {
-            position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%);
-            color: rgba(255, 255, 255, 0.8); font-size: 14px; font-weight: bold; 
-            text-align: center; width: 100%; pointer-events: none;
-            text-shadow: 0 2px 4px #000; z-index: 10;
-        }
-
-        /* Экраны сюжета */
-        .modal {
-            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
-            background: rgba(0, 0, 0, 0.85); display: flex; align-items: center; justify-content: center;
-            z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.3s;
-        }
-        .modal.active { opacity: 1; pointer-events: all; }
-        .modal-content {
-            background: #fff; padding: 30px; border-radius: 16px; text-align: center;
-            max-width: 450px; width: 90%; border: 4px solid #2563EB; box-sizing: border-box;
-            max-height: 85vh; overflow-y: auto; display: flex; flex-direction: column; align-items: center;
-        }
-        .modal-content::-webkit-scrollbar { width: 6px; }
-        .modal-content::-webkit-scrollbar-thumb { background: #2563EB; border-radius: 10px; }
-        
-        .modal h1 { margin-top: 0; color: #2563EB; font-size: 24px; font-weight: 900; flex-shrink: 0; }
-        .modal p { color: #4B5563; font-size: 16px; margin-bottom: 20px; }
-        .btn {
-            background: #2563EB; color: white; border: none; padding: 12px 25px;
-            font-size: 16px; font-weight: bold; border-radius: 30px; flex-shrink: 0;
-            cursor: pointer; transition: transform 0.2s, background 0.2s; font-family: 'Nunito', sans-serif;
-        }
-        .btn:hover { background: #1D4ED8; transform: translateY(-2px); }
-
-        /* Экран-заглушка: просит повернуть телефон горизонтально */
-        #rotate-device { display: none; }
-
-        @media (max-width: 850px) and (orientation: portrait) {
-            #game-wrapper { display: none !important; }
-            #rotate-device {
-                display: flex; flex-direction: column; align-items: center; justify-content: center;
-                position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-                background-color: #121212; color: white; text-align: center; z-index: 9999; padding: 20px; box-sizing: border-box;
-            }
-            #rotate-device i {
-                font-size: 60px; color: #2563EB; margin-bottom: 25px;
-                animation: rotatePhone 2s ease-in-out infinite alternate;
-            }
-            #rotate-device h2 { font-family: 'Nunito', sans-serif; font-weight: 900; margin-bottom: 10px; }
-            #rotate-device p { font-family: 'Geologica', sans-serif; color: #aaa; font-size: 14px; max-width: 300px; }
-        }
-
-        /* Компактный интерфейс для телефонов в горизонтальном режиме */
-        @media (max-width: 900px) and (orientation: landscape) {
-            #ui { padding: 4px 15px; top: 5px; border-width: 3px; gap: 12px; width: auto; }
-            .level-badge { padding: 4px 10px; font-size: 11px; }
-            .score-value { font-size: 16px; }
-            .score-title { font-size: 9px; }
-            .controls-hint { bottom: 5px; font-size: 11px; }
-            .modal-content { padding: 15px; border-width: 3px; }
-            .modal h1 { font-size: 20px; margin-bottom: 10px; }
-            .modal p { font-size: 13px; margin-bottom: 15px; }
-            .btn { padding: 10px 20px; font-size: 14px; }
+        @media (max-height: 430px) {
+            .card { width: min(340px, 48vw); padding: 14px 18px; max-height: calc(100dvh - 20px); bottom: 50%; right: 70px; }
+            .card h1, .card h2 { font-size: 22px; }
+            .card p { font-size: 14px; margin-top: 6px; }
+            .go { margin-top: 12px; padding: 11px; }
+            fieldset { margin-top: 10px; }
+            fieldset label { padding: 8px; }
+            #stars { font-size: 24px; margin-bottom: 6px; }
+            #hint { bottom: 7%; }
         }
     </style>
 </head>
 <body>
+    <canvas id="scene" aria-label="Игровое поле"></canvas>
 
-    <div id="rotate-device">
-        <i class="fas fa-mobile-alt"></i>
-        <h2>Поверните устройство</h2>
-        <p>Для лучшего игрового опыта, пожалуйста, поверните ваш телефон горизонтально.</p>
+    <div class="top">
+        <a class="round" href="{% url 'volunteer-html' %}" aria-label="Выйти из игры"><i class="fas fa-arrow-left" aria-hidden="true"></i></a>
+        <button class="round" id="sound" type="button"><i class="fas fa-volume-up" aria-hidden="true"></i></button>
     </div>
 
-    <div id="game-wrapper">
-        <div id="ui">
-            <div class="level-badge" id="level-badge">1. Детские дома</div>
-            <div class="score-box">
-                <div class="score-title" id="res-title">В рюкзаке</div>
-                <div class="score-value" id="res-val">0</div>
+    <div id="hud" hidden>
+        <div class="line">
+            <div class="got">
+                <svg data-item="apple" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 11c-6-4-12 0-11 8 1 6 5 10 8 9l3-1 3 1c3 1 7-3 8-9 1-8-5-12-11-8z" fill="#e2362f"/><path d="M16 11c0-4 2-7 6-8 0 4-2 7-6 8z" fill="#58a83b"/></svg>
+                <svg data-item="ball" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#ef7d22"/><path d="M16 3v26M3 16h26M7 6c5 5 5 15 0 20M25 6c-5 5-5 15 0 20" fill="none" stroke="#3a2415" stroke-width="1.6"/></svg>
+                <svg data-item="mic" viewBox="0 0 32 32" aria-hidden="true"><path d="M13 13l6 6L8 28l-4-4z" fill="#2b3350"/><circle cx="21" cy="11" r="8" fill="#aeb9c9"/><path d="M14 13l5 5" stroke="#e0b13d" stroke-width="3"/></svg>
+                <svg data-item="pad" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 9h14c5 0 7 14 4 15-3 1-5-5-7-5h-8c-2 0-4 6-7 5C2 23 4 9 9 9z" fill="#53607a"/><path d="M8 14h6M11 11v6" stroke="#fff" stroke-width="2"/><circle cx="20" cy="15" r="1.7" fill="#ff7a6e"/><circle cx="24" cy="13" r="1.7" fill="#ffd166"/></svg>
+                <svg data-item="flower" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 17v13M16 26c-5 0-7-3-7-6 4 0 7 2 7 6zM16 26c5 0 7-3 7-6-4 0-7 2-7 6z" stroke="#4c9a3f" stroke-width="2" fill="#6fbb52"/><path d="M8 4l4 4 4-6 4 6 4-4v7c0 5-4 8-8 8s-8-3-8-8z" fill="#ef5b8c"/></svg>
+                <svg data-item="cake" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 15h22v11H5z" fill="#ffb7cd"/><path d="M5 12h22v5c-2 3-4 0-6 0s-3 3-5 0-4 2-6 0-3 1-5 0z" fill="#fff" stroke="#f08bab"/><circle cx="16" cy="9" r="3.4" fill="#e2362f"/><path d="M3 26h26v3H3z" fill="#d9b45a"/></svg>
+                <span id="count">0</span>
             </div>
-            <div class="score-box">
-                <div class="score-title">Помощи</div>
-                <div class="score-value" id="help-val">0 / 5</div>
-            </div>
+            <div class="track"><div id="bar"></div></div>
         </div>
-
-        <canvas id="gameCanvas" width="800" height="500"></canvas>
-
-        <div id="start-screen" class="modal active">
-            <div class="modal-content">
-                <h1>Interact: RPG Edition 🎮</h1>
-                <p>
-                    Добро пожаловать в город! 
-                    <br><br>
-                    Бегайте по тропинкам, берите ресурсы у Спонсоров (возле их магазинов) и несите их Нуждающимся.
-                    <br><br>
-                    Пройдите 8 разных локаций нашего клуба. Удачи, Волонтер!
-                </p>
-                <button class="btn" onclick="startGame()">Начать миссию</button>
-            </div>
+        <div class="under">
+            <div id="hearts" role="img"><i class="fas fa-heart"></i><i class="fas fa-heart"></i><i class="fas fa-heart"></i></div>
+            <div id="hud-name"></div>
         </div>
-
-        <div id="level-screen" class="modal">
-            <div class="modal-content">
-                <h1 id="lvl-title">Локация пройдена!</h1>
-                <p id="lvl-desc">Описание...</p>
-                <button class="btn" onclick="continueGame()">Вперед</button>
-            </div>
-        </div>
-
-        <div id="win-screen" class="modal">
-            <div class="modal-content">
-                <h1>Игра пройдена! 🎉</h1>
-                <p>Вы посетили все 8 локаций и помогли множеству людей. Настоящий лидер!</p>
-                <button class="btn" onclick="location.reload()">Играть снова</button>
-            </div>
-        </div>
+        <button class="round" id="pause-btn" type="button" aria-label="Пауза" style="position:absolute;right:-54px;top:0;pointer-events:auto"><i class="fas fa-pause" aria-hidden="true"></i></button>
     </div>
-    
-    <div class="controls-hint">👆 Касайтесь дороги (или используйте WASD на ПК) для движения.</div>
+    <div id="hint" role="status"></div>
 
-    <script>
-        // --- БАЗА ДАННЫХ ЛОКАЦИЙ (RPG СТИЛЬ) ---
-        const LOCATIONS = [
-            {
-                name: "1. Детские дома", desc: "Соберите игрушки и отвезите их детям.",
-                grass: "#7CFC00", path: "#DEB887", treeLeaves: "#228B22", treeTrunk: "#8B4513",
-                b1: { name: "Магазин", color: "#F4A460", roof: "#CD5C5C", emoji: "🧸" }, 
-                b2: { name: "Детдом", color: "#FFB6C1", roof: "#FF69B4", emoji: "👧" }, 
-                sponsorColor: "#8B5A2B", needyColor: "#FF69B4", resColor: "#EC4899"
-            },
-            {
-                name: "2. Дома престарелых", desc: "Осень. Отнесите продукты дедушкам и бабушкам.",
-                grass: "#DAA520", path: "#8B4513", treeLeaves: "#D2691E", treeTrunk: "#5C4033", 
-                b1: { name: "Супермаркет", color: "#B0C4DE", roof: "#4682B4", emoji: "🥖" },
-                b2: { name: "Дом", color: "#F5DEB3", roof: "#A0522D", emoji: "👵" },
-                sponsorColor: "#4169E1", needyColor: "#A9A9A9", resColor: "#10B981"
-            },
-            {
-                name: "3. Больницы", desc: "Город. Соберите медикаменты в аптеке.",
-                grass: "#A9A9A9", path: "#696969", treeLeaves: "#2E8B57", treeTrunk: "#333", 
-                b1: { name: "Аптека", color: "#E0FFFF", roof: "#20B2AA", emoji: "💊" },
-                b2: { name: "Больница", color: "#FFFFFF", roof: "#DC143C", emoji: "🏥" },
-                sponsorColor: "#059669", needyColor: "#60A5FA", resColor: "#EF4444"
-            },
-            {
-                name: "4. Сбор средств", desc: "Возьмите средства в банке для семьи.",
-                grass: "#98FB98", path: "#EEE8AA", treeLeaves: "#006400", treeTrunk: "#8B4513",
-                b1: { name: "Банк", color: "#D3D3D3", roof: "#708090", emoji: "💰" },
-                b2: { name: "Жилой дом", color: "#FFE4C4", roof: "#8B0000", emoji: "🏠" },
-                sponsorColor: "#4B5563", needyColor: "#8B5A2B", resColor: "#F59E0B"
-            },
-            {
-                name: "5. Малоимущие", desc: "Зима. Развезите уголь и теплые вещи.",
-                grass: "#F0FFFF", path: "#B0E0E6", treeLeaves: "#E0FFFF", treeTrunk: "#A0522D", 
-                b1: { name: "Склад", color: "#778899", roof: "#2F4F4F", emoji: "🏭" },
-                b2: { name: "Окраина", color: "#D2B48C", roof: "#8B4513", emoji: "🥶" },
-                sponsorColor: "#333", needyColor: "#555", resColor: "#1F2937"
-            },
-            {
-                name: "6. Лица с ОВЗ", desc: "Доставьте коляску из медтехники в центр.",
-                grass: "#90EE90", path: "#F5DEB3", treeLeaves: "#32CD32", treeTrunk: "#8B4513",
-                b1: { name: "Медтехника", color: "#FFDAB9", roof: "#FF4500", emoji: "🚑" },
-                b2: { name: "Реаб.Центр", color: "#E6E6FA", roof: "#9370DB", emoji: "🦽" },
-                sponsorColor: "#DC2626", needyColor: "#9CA3AF", resColor: "#3B82F6"
-            },
-            {
-                name: "7. Экология", desc: "Дремучий лес. Помогите очистить парк.",
-                grass: "#228B22", path: "#556B2F", treeLeaves: "#006400", treeTrunk: "#3E2723",
-                b1: { name: "Эко-Фонд", color: "#8FBC8F", roof: "#2E8B57", emoji: "🌱" },
-                b2: { name: "Парк", color: "#BDB76B", roof: "#556B2F", emoji: "🗑️" },
-                sponsorColor: "#047857", needyColor: "#78350F", resColor: "#34D399"
-            },
-            {
-                name: "8. Кризисные центры", desc: "Закат. Доставьте помощь в безопасное место.",
-                grass: "#FFA07A", path: "#CD853F", treeLeaves: "#8B0000", treeTrunk: "#2F4F4F",
-                b1: { name: "Соц.Служба", color: "#ADD8E6", roof: "#4682B4", emoji: "🛡️" },
-                b2: { name: "Убежище", color: "#FFC0CB", roof: "#C71585", emoji: "🤝" },
-                sponsorColor: "#2563EB", needyColor: "#F87171", resColor: "#8B5CF6"
-            }
-        ];
+    <section class="card" id="start">
+        <h1>Волонтёр в деле</h1>
+        <p>Беги по Бишкеку, собирай помощь и доставь её тем, кто ждёт. Шесть уровней сделаны по настоящим проектам Interact Club.</p>
+        <fieldset>
+            <legend>Кем побежишь?</legend>
+            <label><input type="radio" name="hero" value="boy" checked>Парень</label>
+            <label><input type="radio" name="hero" value="girl">Девушка</label>
+        </fieldset>
+        <button class="go" id="play" type="button">Играть</button>
+        <button class="alt" id="restart" type="button" hidden>Начать сначала</button>
+    </section>
 
-        const canvas = document.getElementById('gameCanvas');
-        const ctx = canvas.getContext('2d');
+    <section class="card" id="intro" hidden>
+        <p class="step" id="intro-step"></p>
+        <h2 id="intro-name"></h2>
+        <p id="intro-text"></p>
+        <button class="go" id="intro-go" type="button">Побежали</button>
+    </section>
 
-        // Состояние
-        let gameState = 'START'; 
-        let lvlIdx = 0;
-        let resources = 0;
-        let helpProvided = 0;
-        let time = 0;
-        let targetPos = null;
-        let trees = [];
-        let particles = [];
+    <section class="card" id="result" hidden>
+        <div id="stars" role="img"><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i></div>
+        <h2 id="result-name"></h2>
+        <p id="result-items"></p>
+        <p id="result-text"></p>
+        <button class="go" id="next" type="button">Следующий проект</button>
+        <button class="alt" id="replay" type="button">Пройти ещё раз</button>
+    </section>
 
-        // Игрок и NPC
-        const player = { x: 400, y: 250, radius: 15, speed: 5, isMoving: false };
-        const sponsorObj = { x: 0, y: 0, radius: 15 };
-        const needyObj = { x: 0, y: 0, radius: 15 };
+    <section class="card" id="fail" hidden>
+        <h2>Передохни минутку</h2>
+        <p>Волонтёры тоже спотыкаются. Попробуй этот проект ещё раз и лови значок клуба: он зовёт на помощь команду.</p>
+        <button class="go" id="retry" type="button">Ещё раз</button>
+    </section>
 
-        // Здания (Твердые объекты)
-        const bldgs = [
-            { x: 50, y: 50, w: 160, h: 120, type: 'sponsor' },
-            { x: 590, y: 300, w: 160, h: 120, type: 'needy' }
-        ];
+    <section class="card" id="pause" hidden>
+        <h2>Пауза</h2>
+        <button class="go" id="resume" type="button">Продолжить</button>
+        <a class="alt" href="{% url 'volunteer-html' %}">Выйти</a>
+    </section>
 
-        // Управление
-        const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
-        window.addEventListener('keydown', e => { if(keys.hasOwnProperty(e.key)) keys[e.key] = true; });
-        window.addEventListener('keyup', e => { if(keys.hasOwnProperty(e.key)) keys[e.key] = false; });
+    <section class="card" id="final" hidden>
+        <h2>Все шесть проектов пройдены!</h2>
+        <p>В жизни их сделали волонтёры Interact Club, такие же школьники и студенты. Присоединяйся, дел хватит на всех.</p>
+        <a class="go" href="{% url 'volunteer-html' %}#volunteer-form">Стать волонтёром</a>
+        <button class="alt" id="again" type="button">Играть снова</button>
+    </section>
 
-        function getMousePos(evt) {
-            const rect = canvas.getBoundingClientRect();
-            // Поддержка и мыши и касаний
-            const clientX = evt.touches && evt.touches.length > 0 ? evt.touches[0].clientX : evt.clientX;
-            const clientY = evt.touches && evt.touches.length > 0 ? evt.touches[0].clientY : evt.clientY;
-            
-            if (clientX === undefined || clientY === undefined) return targetPos;
+    <section class="card" id="no-webgl" hidden>
+        <h2>Игра не запустилась</h2>
+        <p>Браузер не показывает 3D-графику. Обнови его или открой игру в Chrome или Safari.</p>
+        <a class="go" href="{% url 'volunteer-html' %}">Вернуться на сайт</a>
+    </section>
 
-            return {
-                x: (clientX - rect.left) / (rect.right - rect.left) * canvas.width,
-                y: (clientY - rect.top) / (rect.bottom - rect.top) * canvas.height
-            };
-        }
-
-        canvas.addEventListener('mousedown', e => { if(gameState === 'PLAYING') targetPos = getMousePos(e); });
-        canvas.addEventListener('mousemove', e => { if(gameState === 'PLAYING' && targetPos) targetPos = getMousePos(e); });
-        window.addEventListener('mouseup', () => targetPos = null);
-        canvas.addEventListener('touchstart', e => { e.preventDefault(); if(gameState === 'PLAYING') targetPos = getMousePos(e); }, {passive: false});
-        canvas.addEventListener('touchmove', e => { e.preventDefault(); if(gameState === 'PLAYING' && targetPos) targetPos = getMousePos(e); }, {passive: false});
-        window.addEventListener('touchend', () => targetPos = null);
-
-        // --- ЛОГИКА ---
-
-        function initLevel() {
-            const lvl = LOCATIONS[lvlIdx];
-            document.getElementById('level-badge').innerText = lvl.name;
-            document.getElementById('level-badge').style.backgroundColor = lvl.resColor;
-            
-            trees = [];
-            for(let i=0; i<40; i++) {
-                let tx = Math.random() * canvas.width;
-                let ty = Math.random() * canvas.height;
-                if ((tx > 250 && tx < 550 && ty > 150 && ty < 400) || 
-                    (tx < 250 && ty < 250) || (tx > 500 && ty > 250)) {
-                    continue;
-                }
-                trees.push({ x: tx, y: ty, size: 20 + Math.random()*15 });
-            }
-
-            sponsorObj.x = bldgs[0].x + bldgs[0].w + 30;
-            sponsorObj.y = bldgs[0].y + bldgs[0].h + 20;
-            
-            needyObj.x = bldgs[1].x - 30;
-            needyObj.y = bldgs[1].y - 20;
-
-            player.x = 400; player.y = 250;
-            resources = 0; helpProvided = 0; targetPos = null; particles = [];
-            updateUI();
-        }
-
-        function startGame() {
-            document.getElementById('start-screen').classList.remove('active');
-            initLevel();
-            gameState = 'PLAYING';
-        }
-
-        function continueGame() {
-            document.getElementById('level-screen').classList.remove('active');
-            initLevel();
-            gameState = 'PLAYING';
-        }
-
-        function updateUI() {
-            document.getElementById('res-val').innerText = resources;
-            document.getElementById('help-val').innerText = `${helpProvided} / 5`;
-        }
-
-        function spawnParticles(x, y, text, color) {
-            particles.push({ x: x, y: y, text: text, color: color, life: 60, maxLife: 60 });
-        }
-
-        function checkWallCollision(newX, newY) {
-            for(let b of bldgs) {
-                if (newX + player.radius > b.x && newX - player.radius < b.x + b.w &&
-                    newY + player.radius > b.y && newY - player.radius < b.y + b.h) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        function update() {
-            time++;
-            for(let i = particles.length - 1; i >= 0; i--) {
-                particles[i].life--; particles[i].y -= 1; 
-                if(particles[i].life <= 0) particles.splice(i, 1);
-            }
-
-            if (gameState !== 'PLAYING') return;
-
-            player.isMoving = false;
-            let dx = 0, dy = 0;
-
-            if (targetPos) {
-                let tx = targetPos.x - player.x; let ty = targetPos.y - player.y;
-                let dist = Math.sqrt(tx*tx + ty*ty);
-                if (dist > player.speed) {
-                    dx = (tx / dist) * player.speed;
-                    dy = (ty / dist) * player.speed;
-                } else targetPos = null;
-            } else {
-                if (keys.w || keys.ArrowUp) dy -= player.speed;
-                if (keys.s || keys.ArrowDown) dy += player.speed;
-                if (keys.a || keys.ArrowLeft) dx -= player.speed;
-                if (keys.d || keys.ArrowRight) dx += player.speed;
-            }
-
-            if (dx !== 0 || dy !== 0) {
-                player.isMoving = true;
-                if (!checkWallCollision(player.x + dx, player.y)) player.x += dx;
-                if (!checkWallCollision(player.x, player.y + dy)) player.y += dy;
-            }
-
-            player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
-            player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
-
-            const lvl = LOCATIONS[lvlIdx];
-
-            let distToSponsor = Math.sqrt((player.x - sponsorObj.x)**2 + (player.y - sponsorObj.y)**2);
-            let distToNeedy = Math.sqrt((player.x - needyObj.x)**2 + (player.y - needyObj.y)**2);
-
-            if (distToSponsor < 40) {
-                resources++; updateUI();
-                spawnParticles(sponsorObj.x, sponsorObj.y - 40, '+1 ' + lvl.b1.emoji, lvl.resColor);
-                sponsorObj.x = bldgs[0].x + Math.random()*bldgs[0].w;
-                sponsorObj.y = bldgs[0].y + bldgs[0].h + 20 + Math.random()*30;
-            }
-
-            if (distToNeedy < 40 && resources > 0) {
-                resources--; helpProvided++; updateUI();
-                spawnParticles(needyObj.x, needyObj.y - 40, '❤️', '#EF4444');
-                needyObj.x = bldgs[1].x - 20 - Math.random()*50;
-                needyObj.y = bldgs[1].y + Math.random()*bldgs[1].h;
-                
-                if (helpProvided >= 5) {
-                    lvlIdx++;
-                    if (lvlIdx >= LOCATIONS.length) {
-                        gameState = 'WON'; document.getElementById('win-screen').classList.add('active');
-                    } else {
-                        gameState = 'TRANSITION';
-                        document.getElementById('lvl-title').innerText = LOCATIONS[lvlIdx].name;
-                        document.getElementById('lvl-desc').innerText = LOCATIONS[lvlIdx].desc;
-                        document.getElementById('level-screen').classList.add('active');
-                    }
-                }
-            }
-        }
-
-        // --- ОТРИСОВКА ---
-
-        function drawMap(lvl) {
-            ctx.fillStyle = lvl.grass;
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            ctx.fillStyle = lvl.path;
-            ctx.beginPath();
-            ctx.roundRect(100, 160, 200, 80, 10); 
-            ctx.roundRect(220, 160, 80, 200, 10); 
-            ctx.roundRect(220, 320, 350, 80, 10); 
-            ctx.fill();
-
-            ctx.fillStyle = 'rgba(0,0,0,0.1)';
-            for(let i=0; i<30; i++) {
-                ctx.fillRect(100 + Math.random()*400, 160 + Math.random()*240, 5, 3);
-            }
-        }
-
-        function drawBuilding(b, isSponsor, lvl) {
-            const data = isSponsor ? lvl.b1 : lvl.b2;
-            
-            ctx.fillStyle = 'rgba(0,0,0,0.3)';
-            ctx.fillRect(b.x + 10, b.y + 10, b.w, b.h);
-
-            ctx.fillStyle = data.color;
-            ctx.fillRect(b.x, b.y, b.w, b.h);
-            ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 2; ctx.strokeRect(b.x, b.y, b.w, b.h);
-
-            ctx.fillStyle = data.roof;
-            ctx.beginPath();
-            ctx.moveTo(b.x - 10, b.y);
-            ctx.lineTo(b.x + b.w / 2, b.y - 40);
-            ctx.lineTo(b.x + b.w + 10, b.y);
-            ctx.fill();
-            ctx.stroke();
-
-            ctx.fillStyle = '#8B4513';
-            ctx.fillRect(b.x + b.w/2 - 15, b.y + b.h - 40, 30, 40);
-            ctx.fillStyle = '#FFD700';
-            ctx.fillRect(b.x + b.w/2 + 5, b.y + b.h - 20, 4, 4);
-
-            ctx.fillStyle = '#fff';
-            ctx.fillRect(b.x + 10, b.y + 10, b.w - 20, 25);
-            ctx.fillStyle = '#000'; ctx.font = 'bold 14px Arial'; ctx.textAlign = 'center';
-            ctx.fillText(data.emoji + ' ' + data.name, b.x + b.w/2, b.y + 28);
-        }
-
-        function drawTree(x, y, lvl) {
-            ctx.fillStyle = 'rgba(0,0,0,0.2)';
-            ctx.beginPath(); ctx.ellipse(x, y + 10, 20, 8, 0, 0, Math.PI*2); ctx.fill();
-            
-            ctx.fillStyle = lvl.treeTrunk;
-            ctx.fillRect(x - 6, y - 20, 12, 30);
-            
-            ctx.fillStyle = lvl.treeLeaves;
-            ctx.beginPath(); ctx.arc(x - 12, y - 25, 20, 0, Math.PI*2); ctx.fill();
-            ctx.beginPath(); ctx.arc(x + 12, y - 25, 20, 0, Math.PI*2); ctx.fill();
-            ctx.beginPath(); ctx.arc(x, y - 40, 25, 0, Math.PI*2); ctx.fill();
-        }
-
-        function drawCharacter(x, y, bodyColor, headColor, isPlayer=false) {
-            ctx.fillStyle = 'rgba(0,0,0,0.2)';
-            ctx.beginPath(); ctx.ellipse(x, y + 12, 12, 5, 0, 0, Math.PI*2); ctx.fill();
-
-            let bobbing = (isPlayer && player.isMoving) ? Math.sin(time * 0.5) * 3 : Math.sin(time * 0.1) * 1;
-
-            ctx.fillStyle = bodyColor;
-            ctx.beginPath(); ctx.roundRect(x - 10, y - 8 + bobbing, 20, 18, 6); ctx.fill();
-
-            ctx.fillStyle = headColor;
-            ctx.beginPath(); ctx.arc(x, y - 12 + bobbing, 10, 0, Math.PI*2); ctx.fill();
-
-            ctx.fillStyle = '#000';
-            ctx.fillRect(x - 4, y - 14 + bobbing, 2, 2);
-            ctx.fillRect(x + 2, y - 14 + bobbing, 2, 2);
-
-            if (isPlayer) {
-                ctx.fillStyle = '#2563EB';
-                ctx.beginPath(); ctx.arc(x, y - 13 + bobbing, 10, Math.PI, 0); ctx.fill();
-                ctx.fillRect(x - 8, y - 13 + bobbing, 16, 3);
-            }
-        }
-
-        function draw() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            const lvl = LOCATIONS[lvlIdx];
-
-            drawMap(lvl);
-
-            if (targetPos && gameState === 'PLAYING') {
-                ctx.beginPath(); ctx.arc(targetPos.x, targetPos.y, 8 + Math.sin(time*0.2)*2, 0, Math.PI*2);
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)'; ctx.lineWidth = 2; ctx.stroke();
-            }
-
-            trees.filter(t => t.y < 250).forEach(t => drawTree(t.x, t.y, lvl));
-
-            drawBuilding(bldgs[0], true, lvl);
-            drawBuilding(bldgs[1], false, lvl);
-
-            if (gameState === 'PLAYING') {
-                drawCharacter(sponsorObj.x, sponsorObj.y, lvl.sponsorColor, '#FDBA74');
-                ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Arial'; ctx.textAlign='center'; ctx.fillText('Спонсор', sponsorObj.x, sponsorObj.y - 30);
-                
-                drawCharacter(needyObj.x, needyObj.y, lvl.needyColor, '#FFDAB9');
-                if (resources === 0) {
-                    ctx.fillStyle = '#fff'; ctx.fillRect(needyObj.x - 15, needyObj.y - 45, 30, 20);
-                    ctx.fillStyle = lvl.resColor; ctx.fillRect(needyObj.x - 5, needyObj.y - 40, 10, 10);
-                } else {
-                    ctx.fillStyle = '#10B981'; ctx.font = 'bold 12px Arial'; ctx.fillText('Помочь', needyObj.x, needyObj.y - 30);
-                }
-
-                drawCharacter(player.x, player.y, '#2563EB', '#FDBA74', true);
-                if (resources > 0) {
-                    ctx.fillStyle = lvl.resColor; ctx.fillRect(player.x - 12, player.y - 5, 8, 8);
-                }
-            }
-
-            trees.filter(t => t.y >= 250).forEach(t => drawTree(t.x, t.y, lvl));
-
-            particles.forEach(p => {
-                ctx.globalAlpha = p.life / p.maxLife; ctx.fillStyle = p.color; ctx.font = 'bold 20px Arial'; 
-                ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeText(p.text, p.x, p.y); ctx.fillText(p.text, p.x, p.y);
-            });
-            ctx.globalAlpha = 1.0;
-        }
-
-        function loop() { update(); draw(); requestAnimationFrame(loop); }
-        loop();
-    </script>
+    <script type="module" src="{% static 'js/game-1/main.js' %}"></script>
 </body>
 </html>
