@@ -97,6 +97,31 @@ class SearchEngineTests(TestCase):
             with self.subTest(url=url):
                 self.assertContains(self.client.get(url), "Как стать волонтёром?")
 
+    def test_service_addresses_ask_not_to_be_indexed(self):
+        for url in ("/api/faqs/", "/api/profile/", "/commands/", "/login/", "/book/", "/join-commands/",
+                    "/president-panel/"):
+            with self.subTest(url=url):
+                self.assertIn("noindex", self.client.get(url).headers.get("X-Robots-Tag", ""))
+
+    def test_public_pages_stay_indexable(self):
+        self.make_project()
+        for url in ("/", "/about/", "/donate/", "/volunteer/", "/sponsorship/", "/projects/", "/projects/turnir/",
+                    "/privacy-policy/", "/terms-of-use/", "/game/", "/promotion/"):
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertEqual(resp.status_code, 200)
+                self.assertNotIn("X-Robots-Tag", resp.headers)
+                self.assertNotContains(resp, "noindex")
+                self.assertContains(resp, f'<link rel="canonical" href="https://interact-club.kg{url}">', count=1)
+
+    def test_emails_are_hidden_from_cloudflare_rewriting(self):
+        """Иначе Cloudflare подменяет почту ссылкой /cdn-cgi/l/email-protection, а она отвечает 404."""
+        for url in ("/", "/sponsorship/", "/privacy-policy/", "/terms-of-use/", "/promotion/"):
+            with self.subTest(url=url):
+                html = self.client.get(url).content.decode()
+                html = re.sub(r"(?s)<!--email_off-->.*?<!--/email_off-->|<script.*?</script>", "", html)
+                self.assertNotRegex(html, r"[\w.]+@[\w-]+\.[a-z]{2,}")
+
     def test_unknown_project_returns_404(self):
         self.assertEqual(self.client.get("/projects/net-takogo/").status_code, 404)
 
