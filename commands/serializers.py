@@ -34,6 +34,8 @@ class ApplicationSerializer(serializers.ModelSerializer):
     # Используем 'files', так как в твоей модели Attachment прописано related_name='files'
     files = AttachmentSerializer(many=True, read_only=True) 
     
+    is_archived = serializers.SerializerMethodField()
+
     # Поле для красивых ответов
     formatted_answers = serializers.SerializerMethodField()
 
@@ -49,8 +51,12 @@ class ApplicationSerializer(serializers.ModelSerializer):
             'formatted_answers', 
             'status', 
             'created_at',
+            'is_archived',
             'files'
         ]
+
+    def get_is_archived(self, obj):
+        return getattr(obj, 'archive_entry', None) is not None
         
     def get_formatted_answers(self, obj):
         if not obj.answers or not isinstance(obj.answers, dict):

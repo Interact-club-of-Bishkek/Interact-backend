@@ -10,6 +10,8 @@ from .views import (
     CommandDetailView, 
     ApplicationListCreateView,  
     ApplicationUpdateStatusView, 
+    ApplicationArchiveView,
+    ApplicationBulkArchiveView,
     AddVolunteerToCommandView,
     RemoveVolunteerFromCommandView,
     
@@ -31,6 +33,8 @@ urlpatterns = [
     path('commands/<str:slug>/', CommandDetailView.as_view(), name='command-detail'),
     path('commands-applications/', ApplicationListCreateView.as_view(), name='app-list-create'),
     path('commands-applications/<int:pk>/accept/', ApplicationUpdateStatusView.as_view(), name='app-accept'),
+    path('commands-applications/<int:pk>/archive/', ApplicationArchiveView.as_view(), name='app-archive'),
+    path('commands-applications/archive/', ApplicationBulkArchiveView.as_view(), name='app-bulk-archive'),
     path('commands/<int:pk>/add-volunteer/', AddVolunteerToCommandView.as_view(), name='add_volunteer'),
     path('commands/<int:pk>/remove-volunteer/', RemoveVolunteerFromCommandView.as_view(), name='remove_volunteer'),
 

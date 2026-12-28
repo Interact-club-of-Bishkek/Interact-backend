@@ -269,7 +269,7 @@ class RecruitmentApplicationSerializer(serializers.ModelSerializer):
     class Meta:
         model = RecruitmentApplication
         fields = [
-            'id', 'status', 'created_at', 'answers', 
+            'id', 'status', 'is_archived', 'created_at', 'answers', 
             'recruitment_title', 'recruitment_slug', 
             'applicant_name', 'formatted_answers', 'files'
         ]
