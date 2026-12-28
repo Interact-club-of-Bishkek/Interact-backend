@@ -4,7 +4,7 @@ from users.president_views import (
     PresidentSettingsView, PresidentVolunteerListView, PresidentVolunteerUpdateView,
 )
 from users.views import (
-    ActiveRecruitmentView, DeductPointsView, RecruitmentApplicationListCreateView, RecruitmentApplicationUpdateStatusView, Stage3TablePDFView, VolunteerLoginView, VolunteerRegisterView, VolunteerProfileView,
+    ActiveRecruitmentView, DeductPointsView, RecruitmentApplicationArchiveView, RecruitmentApplicationListCreateView, RecruitmentApplicationUpdateStatusView, Stage3TablePDFView, VolunteerLoginView, VolunteerRegisterView, VolunteerProfileView,
     VolunteerActivityViewSet, DiscoveryListView, CuratorSubmissionViewSet,
     VolunteerViewSet,
     CuratorPanelView, VolunteerCabinetView, LoginPageView, VolunteerBoardView,
@@ -96,6 +96,8 @@ urlpatterns = [
     # Изменение статуса заявки админом (accept/reject)
     path('api/recruitments/applications/<int:pk>/status/', RecruitmentApplicationUpdateStatusView.as_view(), name='application-status'),
     path('api/applications/<int:pk>/status/', RecruitmentApplicationUpdateStatusView.as_view(), name='application-update-status'),
+    # Архив: отправить и вернуть
+    path('api/applications/<int:pk>/archive/', RecruitmentApplicationArchiveView.as_view(), name='application-archive'),
     
     # Скачивание PDF
     path('api/applications/download-schedule-pdf/', AcceptedVolunteersPDFView.as_view(), name='download-schedule-pdf'),

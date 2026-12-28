@@ -17,6 +17,8 @@ from .serializers import (
     CommandSerializer, ApplicationSerializer,
 )
 
+from interact.permissions import IsManagement
+from applications_archive.models import ArchivedCommandApplication
 from users.models import Volunteer
 
 logger = logging.getLogger(__name__)
@@ -73,7 +75,11 @@ class ApplicationListCreateView(generics.ListCreateAPIView):
         if not user.is_authenticated:
             return Application.objects.none()
 
-        queryset = Application.objects.all().order_by("-created_at")
+        # Обычный список без архива, ?archived=true отдаёт только архив
+        show_archived = self.request.query_params.get("archived") == "true"
+        queryset = Application.objects.filter(
+            archive_entry__isnull=not show_archived
+        ).select_related("command", "archive_entry").order_by("-created_at")
         is_management = user.is_superuser or getattr(user, "role", "") in ["admin", "president"]
 
         if not is_management:
@@ -166,6 +172,25 @@ class ApplicationUpdateStatusView(generics.UpdateAPIView):
         instance.status = 'accepted'
         instance.save()
         return Response(self.get_serializer(instance).data)
+
+
+class ApplicationArchiveView(APIView):
+    """Отправить заявку в архив или вернуть обратно: PATCH {"is_archived": true/false}."""
+    permission_classes = [IsManagement]
+
+    def patch(self, request, pk):
+        application = get_object_or_404(Application, pk=pk)
+        is_archived = request.data.get("is_archived")
+        if not isinstance(is_archived, bool):
+            return Response({"error": "Передайте is_archived: true или false"}, status=status.HTTP_400_BAD_REQUEST)
+
+        if is_archived:
+            ArchivedCommandApplication.objects.get_or_create(
+                application=application, defaults={"archived_by": request.user}
+            )
+        else:
+            ArchivedCommandApplication.objects.filter(application=application).delete()
+        return Response({"id": application.id, "is_archived": is_archived})
 
 
 class AddVolunteerToCommandView(APIView):

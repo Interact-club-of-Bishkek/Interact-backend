@@ -39,7 +39,7 @@ class AdminDashboardView(UserPassesTestMixin, TemplateView):
         ).order_by('-point')
         
         # 3. 🔥 ИСПРАВЛЕНО: Новые заявки в волонтеры (статус 'pending')
-        context['pending_apps'] = RecruitmentApplication.objects.filter(status='pending').select_related('recruitment')
+        context['pending_apps'] = RecruitmentApplication.objects.filter(status='pending', is_archived=False).select_related('recruitment')
         
         # 4. Отчеты по заданиям
         submissions_qs = ActivitySubmission.objects.filter(status='pending').select_related('volunteer', 'task', 'task__command')

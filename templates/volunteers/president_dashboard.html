@@ -138,6 +138,7 @@
                         <button onclick="switchStatus('pending')" id="status-pending" class="flex-1 sm:flex-none px-3 py-2.5 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-bold uppercase bg-primary text-white transition text-center">Ожидают</button>
                         <button onclick="switchStatus('accepted')" id="status-accepted" class="flex-1 sm:flex-none px-3 py-2.5 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-bold uppercase text-gray-400 hover:text-white transition text-center">Принятые</button>
                         <button onclick="switchStatus('stage_3')" id="status-stage3" class="hidden flex-1 sm:flex-none px-3 py-2.5 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-bold uppercase text-gray-400 hover:text-white transition text-center">3 этап</button>
+                        <button onclick="switchStatus('archive')" id="status-archive" class="flex-1 sm:flex-none px-3 py-2.5 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-bold uppercase text-gray-400 hover:text-white transition text-center">Архив</button>
                     </div>
 
                     <!-- Кнопки генерации PDF -->
@@ -264,7 +265,7 @@
                 </div>
 
                 <!-- Контейнер для кнопок действий (Принять / 3 Этап) -->
-                <div id="modalActionButtons" class="w-full sm:w-auto">
+                <div id="modalActionButtons" class="w-full sm:w-auto flex flex-col sm:flex-row gap-2">
                     <!-- Заполняется через JS -->
                 </div>
             </div>
@@ -290,6 +291,7 @@
             searchQuery: '',
             commandsData: [],
             volunteersData: [],
+            archive: { commands: null, volunteers: null }, // null — ещё не загружали
             currentFilteredList: [], 
             currentModalIndex: 0,
             currentApp: null 
@@ -345,11 +347,101 @@
             }
         }
 
+        // Заявки, из которых выбирает текущий экран: рабочий список или архив
+        function currentApps() {
+            if (state.activeStatus === 'archive') return state.archive[state.activeTab] || [];
+            return state.activeTab === 'commands' ? state.commandsData : state.volunteersData;
+        }
+
+        function matchesStatus(app) {
+            return state.activeStatus === 'archive' || (app.status || 'pending').toLowerCase() === state.activeStatus;
+        }
+
+        async function loadArchive(tab) {
+            if (state.archive[tab] !== null) return;
+            const url = tab === 'commands' ? API.commandsApps : API.volunteersApps;
+            try {
+                const res = await authFetch(url + '?archived=true', { headers: { 'Authorization': `Bearer ${state.token}` } });
+                if (!res.ok) throw new Error(res.status);
+                const data = await res.json();
+                state.archive[tab] = Array.isArray(data) ? data : (data.results || []);
+            } catch (e) {
+                showToast("Не удалось загрузить архив", "error");
+                return;
+            }
+            if (state.activeTab === tab && state.activeStatus === 'archive') {
+                updateFilterDropdown();
+                renderViews();
+            }
+        }
+
+        function emptyListHtml() {
+            let text = 'Нет заявок по фильтру';
+            if (state.activeStatus === 'archive') {
+                if (state.archive[state.activeTab] === null) text = 'Загрузка архива...';
+                else if (state.archive[state.activeTab].length === 0) text = 'Архив пуст';
+            }
+            return `<div class="col-span-full py-16 text-center text-gray-500 font-bold uppercase text-xs border-2 border-dashed border-white/10 rounded-2xl mx-2">${text}</div>`;
+        }
+
+        const STATUS_LABELS = { pending: 'Ожидает', accepted: 'Принят', stage_3: '3 этап', rejected: 'Отклонен' };
+
+        // Низ карточки: статус (в архиве они лежат вместе) и кнопка архива
+        function cardFooterHtml(app, hint, index) {
+            const inArchive = state.activeStatus === 'archive';
+            const title = inArchive ? 'Вернуть из архива' : 'В архив';
+            return `
+                    <div class="flex items-center justify-between gap-3">
+                        <p class="text-[11px] md:text-xs text-gray-400">${inArchive ? 'Статус: ' + (STATUS_LABELS[app.status] || app.status) : hint}</p>
+                        <button onclick="event.stopPropagation(); setArchived(state.currentFilteredList[${index}], ${!inArchive}, this)" title="${title}" aria-label="${title}" class="w-10 h-10 shrink-0 rounded-xl bg-white/5 border border-white/10 text-gray-400 hover:text-white hover:bg-white/10 transition">
+                            <i class="fas ${inArchive ? 'fa-undo' : 'fa-archive'}"></i>
+                        </button>
+                    </div>`;
+        }
+
+        async function setArchived(app, archived, btn) {
+            if (!app) return;
+            const tab = state.activeTab;
+            const base = tab === 'commands' ? API.commandsApps : API.volunteersStatus;
+            btn.disabled = true;
+            try {
+                const res = await authFetch(`${base}${app.id}/archive/`, {
+                    method: 'PATCH',
+                    headers: { 'Authorization': `Bearer ${state.token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ is_archived: archived })
+                });
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.error || data.detail || 'Ошибка сервера');
+                }
+            } catch (e) {
+                btn.disabled = false;
+                showToast(e.message || 'Произошла ошибка!', 'error');
+                return;
+            }
+
+            app.is_archived = archived;
+            const key = tab === 'commands' ? 'commandsData' : 'volunteersData';
+            const byDate = (a, b) => new Date(b.created_at) - new Date(a.created_at);
+            const without = list => list.filter(a => a.id !== app.id);
+            state[key] = archived ? without(state[key]) : [...without(state[key]), app].sort(byDate);
+            if (state.archive[tab] !== null) {
+                state.archive[tab] = archived ? [...without(state.archive[tab]), app].sort(byDate) : without(state.archive[tab]);
+            }
+
+            showToast(archived ? 'Заявка в архиве' : 'Заявка вернулась из архива', 'success');
+            if (state.currentApp === app) closeModal();
+            if (state.activeTab === tab) {
+                updateFilterDropdown();
+                renderViews();
+            }
+        }
+
         function updateFilterDropdown() {
             const select = document.getElementById('itemFilter');
             let options = `<option value="all">⚡ Все направления</option>`;
             
-            const apps = state.activeTab === 'commands' ? state.commandsData : state.volunteersData;
+            const apps = currentApps();
             const key = state.activeTab === 'commands' ? 'command_title' : 'recruitment_title'; 
             
             const uniqueTitles = [...new Set(apps.map(a => a[key] || a.recruitment_slug).filter(Boolean))];
@@ -401,9 +493,9 @@
 
         function renderCommands() {
             const container = document.getElementById('sec-commands');
-            const filtered = state.commandsData.filter(a => {
+            const filtered = currentApps().filter(a => {
                 const name = extractName(a).toLowerCase();
-                const statusMatch = (a.status || 'pending').toLowerCase() === state.activeStatus;
+                const statusMatch = matchesStatus(a);
                 const filterMatch = state.filterValue === 'all' || a.command_title === state.filterValue;
                 const searchMatch = state.searchQuery === '' || name.includes(state.searchQuery);
                 return statusMatch && filterMatch && searchMatch;
@@ -412,20 +504,20 @@
             state.currentFilteredList = filtered;
 
             if (filtered.length === 0) {
-                container.innerHTML = `<div class="col-span-full py-16 text-center text-gray-500 font-bold uppercase text-xs border-2 border-dashed border-white/10 rounded-2xl mx-2">Нет заявок по фильтру</div>`;
+                container.innerHTML = emptyListHtml();
                 return;
             }
 
             container.innerHTML = filtered.map((app, index) => {
                 const name = extractName(app);
                 return `
-                <div class="app-card p-5 md:p-6 border-l-4 border-l-primary" onclick="openModal(${index})">
+                <div class="app-card p-5 md:p-6 border-l-4 ${state.activeStatus === 'archive' ? 'border-l-gray-500' : 'border-l-primary'}" onclick="openModal(${index})">
                     <div class="flex justify-between items-start mb-3 md:mb-4 gap-2">
                         <span class="text-[9px] font-black uppercase px-2 py-1 bg-white/10 text-white rounded truncate">${app.command_title || 'Команда'}</span>
                         <span class="text-[10px] text-gray-500 shrink-0">${new Date(app.created_at).toLocaleDateString()}</span>
                     </div>
                     <h4 class="text-lg md:text-xl font-bold text-white mb-2 line-clamp-1">${name}</h4>
-                    <p class="text-[11px] md:text-xs text-gray-400 italic">Нажмите, чтобы просмотреть анкету...</p>
+                    ${cardFooterHtml(app, 'Нажмите, чтобы просмотреть анкету...', index)}
                 </div>
                 `;
             }).join('');
@@ -433,9 +525,9 @@
 
         function renderVolunteers() {
             const container = document.getElementById('sec-volunteers');
-            const filtered = state.volunteersData.filter(a => {
+            const filtered = currentApps().filter(a => {
                 const name = extractName(a).toLowerCase();
-                const statusMatch = (a.status || 'pending').toLowerCase() === state.activeStatus;
+                const statusMatch = matchesStatus(a);
                 const titleMatch = a.recruitment_title || a.recruitment_slug || 'all';
                 const filterMatch = state.filterValue === 'all' || titleMatch === state.filterValue;
                 const searchMatch = state.searchQuery === '' || name.includes(state.searchQuery);
@@ -445,7 +537,7 @@
             state.currentFilteredList = filtered;
 
             if (filtered.length === 0) {
-                container.innerHTML = `<div class="col-span-full py-16 text-center text-gray-500 font-bold uppercase text-xs border-2 border-dashed border-white/10 rounded-2xl mx-2">Нет заявок по фильтру</div>`;
+                container.innerHTML = emptyListHtml();
                 return;
             }
 
@@ -456,6 +548,7 @@
                 let borderColor = 'border-l-primary'; // pending
                 if (state.activeStatus === 'accepted') borderColor = 'border-l-green-500';
                 if (state.activeStatus === 'stage_3') borderColor = 'border-l-purple-500';
+                if (state.activeStatus === 'archive') borderColor = 'border-l-gray-500';
 
                 return `
                 <div class="app-card p-5 md:p-6 border-l-4 ${borderColor}" onclick="openModal(${index})">
@@ -464,7 +557,7 @@
                         <span class="text-[10px] text-gray-500 shrink-0">${new Date(app.created_at).toLocaleDateString()}</span>
                     </div>
                     <h4 class="text-lg md:text-xl font-bold text-white mb-1 line-clamp-1">${name}</h4>
-                    <p class="text-[11px] md:text-xs text-gray-400">Посмотреть ответы...</p>
+                    ${cardFooterHtml(app, 'Посмотреть ответы...', index)}
                 </div>
                 `;
             }).join('');
@@ -535,7 +628,9 @@
             const actionsContainer = document.getElementById('modalActionButtons');
             let currentStatus = (app.status || 'pending').toLowerCase();
             
-            if (currentStatus === 'pending') {
+            if (app.is_archived) {
+                actionsContainer.innerHTML = '';
+            } else if (currentStatus === 'pending') {
                 actionsContainer.innerHTML = `
                     <button onclick="updateStatus('accepted')" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-primary text-white font-black uppercase text-xs md:text-sm tracking-wide hover:bg-white hover:text-primary transition shadow-[0_0_20px_rgba(0,198,255,0.2)]">
                         <i class="fas fa-check-double mr-2"></i> Принять
@@ -561,7 +656,14 @@
                         <i class="fas fa-check-circle mr-2"></i> Уже на 3 этапе
                     </button>
                 `;
+            } else {
+                actionsContainer.innerHTML = '';
             }
+            actionsContainer.insertAdjacentHTML('beforeend', `
+                <button onclick="setArchived(state.currentApp, ${!app.is_archived}, this)" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-white/5 border border-white/10 text-gray-300 font-black uppercase text-xs md:text-sm tracking-wide hover:text-white hover:bg-white/10 transition">
+                    <i class="fas ${app.is_archived ? 'fa-undo' : 'fa-archive'} mr-2"></i> ${app.is_archived ? 'Вернуть из архива' : 'В архив'}
+                </button>
+            `);
 
             const modal = document.getElementById('appModal');
             if (modal.classList.contains('hidden')) {
@@ -710,6 +812,7 @@
             updateFilterDropdown();
             togglePdfButton();
             renderViews();
+            if (state.activeStatus === 'archive') loadArchive(tab);
             
             if(window.innerWidth < 768) closeSidebar();
         }
@@ -721,7 +824,8 @@
             const btns = {
                 'pending': document.getElementById('status-pending'),
                 'accepted': document.getElementById('status-accepted'),
-                'stage_3': document.getElementById('status-stage3')
+                'stage_3': document.getElementById('status-stage3'),
+                'archive': document.getElementById('status-archive')
             };
 
             const baseClass = "flex-1 sm:flex-none px-3 py-2.5 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-bold uppercase transition text-center";
@@ -736,8 +840,10 @@
                 }
             }
 
+            updateFilterDropdown();
             togglePdfButton();
             renderViews();
+            if (status === 'archive') loadArchive(state.activeTab);
         }
 
         // Включаем нужные кнопки в зависимости от статуса

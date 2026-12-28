@@ -39,7 +39,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
-from interact.permissions import is_management, is_submission_reviewer
+from interact.permissions import IsManagement, is_management, is_submission_reviewer
 from points_window.services import REVIEW_CLOSED_MSG, as_dict, review_blocked_for
 from meetings.services import held_in
 from notifications.services import notify_points_awarded
@@ -402,7 +402,9 @@ class RecruitmentApplicationListCreateView(generics.ListCreateAPIView):
         if not user.is_authenticated:
             return RecruitmentApplication.objects.none()
 
-        queryset = RecruitmentApplication.objects.filter(is_archived=False).order_by("-created_at")
+        # Обычный список без архива, ?archived=true отдаёт только архив
+        show_archived = self.request.query_params.get("archived") == "true"
+        queryset = RecruitmentApplication.objects.filter(is_archived=show_archived).order_by("-created_at")
 
         is_management = user.is_superuser or getattr(user, "role", "") in ["admin", "president"]
         if not is_management:
@@ -411,10 +413,6 @@ class RecruitmentApplicationListCreateView(generics.ListCreateAPIView):
         slug = self.request.query_params.get("slug")
         if slug:
             queryset = queryset.filter(recruitment__slug=slug)
-            
-        show_archived = self.request.query_params.get("archived")
-        if show_archived == 'true':
-            queryset = RecruitmentApplication.objects.all().order_by("-created_at")
 
         return queryset
 
@@ -482,6 +480,21 @@ class RecruitmentApplicationUpdateStatusView(generics.UpdateAPIView):
             return Response(self.get_serializer(instance).data)
         
         return Response({"error": "Неверный статус"}, status=status.HTTP_400_BAD_REQUEST)
+
+class RecruitmentApplicationArchiveView(APIView):
+    """Отправить заявку в архив или вернуть обратно: PATCH {"is_archived": true/false}."""
+    permission_classes = [IsManagement]
+
+    def patch(self, request, pk):
+        application = get_object_or_404(RecruitmentApplication, pk=pk)
+        is_archived = request.data.get("is_archived")
+        if not isinstance(is_archived, bool):
+            return Response({"error": "Передайте is_archived: true или false"}, status=status.HTTP_400_BAD_REQUEST)
+
+        application.is_archived = is_archived
+        application.save(update_fields=["is_archived"])
+        return Response({"id": application.id, "is_archived": is_archived})
+
 
 class ActiveRecruitmentView(generics.GenericAPIView):
     permission_classes = [AllowAny]
