@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
+from .recruitment import answer_rows, applicant_name, file_label
 from .models import Attendance, Volunteer, ActivityTask, ActivitySubmission, Recruitment, RecruitmentQuestion, RecruitmentApplication, RecruitmentAttachment
 from directions.models import VolunteerDirection
 from interact.permissions import is_management
@@ -245,6 +246,7 @@ class RecruitmentSerializer(serializers.ModelSerializer):
 
 class RecruitmentAttachmentSerializer(serializers.ModelSerializer):
     file = serializers.SerializerMethodField()
+    label = serializers.SerializerMethodField()
 
     class Meta:
         model = RecruitmentAttachment
@@ -256,6 +258,9 @@ class RecruitmentAttachmentSerializer(serializers.ModelSerializer):
         # Убираем request.build_absolute_uri, чтобы Docker не ломал домен.
         # Просто отдаем относительный путь, а JS на фронтенде сам подставит нужный домен.
         return obj.file.url
+
+    def get_label(self, obj):
+        return file_label(obj.application, obj)
 
 class RecruitmentApplicationSerializer(serializers.ModelSerializer):
     # ✅ Убрали source='recruitmentattachment_set', так как related_name и так равен 'files'
@@ -275,32 +280,16 @@ class RecruitmentApplicationSerializer(serializers.ModelSerializer):
         ]
 
     def get_applicant_name(self, obj):
-        if obj.answers:
-            for k, v in obj.answers.items():
-                if any(word in k.lower() for word in ['имя', 'фио', 'name', 'фамилия']):
-                    if isinstance(v, str) and v.strip():
-                        return v
-            vals = list(obj.answers.values())
-            if vals and isinstance(vals[0], str):
-                return vals[0]
-        if obj.volunteer and obj.volunteer.get_full_name():
-            return obj.volunteer.get_full_name()
-        return "Волонтер #" + str(obj.id)
-        
+        return applicant_name(obj)
+
     def get_formatted_answers(self, obj):
-        if not obj.answers or not isinstance(obj.answers, dict):
-            return {}
-        
-        q_ids = [int(k[2:]) for k in obj.answers.keys() if k.startswith('q_') and k[2:].isdigit()]
-        questions = RecruitmentQuestion.objects.filter(id__in=q_ids)
-        q_map = {f"q_{q.id}": q.label for q in questions}
-        
-        readable_answers = {}
-        for key, value in obj.answers.items():
-            question_text = q_map.get(key, key)
-            readable_answers[question_text] = value
-            
-        return readable_answers
+        readable = {}
+        for _, label, value in answer_rows(obj):
+            unique, n = label, 2
+            while unique in readable:  # одинаковые вопросы не должны затирать друг друга
+                unique, n = f"{label} ({n})", n + 1
+            readable[unique] = value
+        return readable
 
 # --- 🔥 ИСПРАВЛЕННЫЙ СПИСОК ДЛЯ КУРАТОРА ---
 class VolunteerListSerializer(serializers.ModelSerializer):

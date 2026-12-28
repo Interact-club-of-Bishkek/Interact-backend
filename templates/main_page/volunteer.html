@@ -243,7 +243,7 @@
                                     Отправить заявку
                                 </button>
                                 <p class="text-center text-[11px] md:text-xs text-gray-500 mt-4 md:mt-5 font-medium px-2 leading-relaxed">
-                                    <i class="fas fa-save mr-1 opacity-70"></i> Ваши данные автоматически сохраняются. Прогресс не исчезнет при обновлении страницы.
+                                    <i class="fas fa-save mr-1 opacity-70"></i> Ответы сохраняются сами и не исчезнут при обновлении страницы. Фото и видео после обновления нужно выбрать заново.
                                 </p>
                             </div>
                         </form>
@@ -304,6 +304,55 @@
             // --- 3. ЛОГИКА ФОРМЫ И LOCALSTORAGE ---
             let activeRecruitmentSlug = null;
             const STORAGE_KEY = 'interact_volunteer_form';
+            const MAX_UPLOAD_MB = 95; // сервер принимает до 100 МБ на всю анкету
+
+            const esc = (value) => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+            // Фото с телефона весит 5–15 МБ. Уменьшаем до отправки, чтобы анкета ушла и по слабому интернету.
+            // Если браузер не умеет открыть формат (HEIC), отправляем оригинал: сервер сам сделает из него JPEG.
+            const readyPhotos = new Map(); // поле → { file, ready: Promise<File> }
+
+            async function shrinkPhoto(file) {
+                const url = URL.createObjectURL(file);
+                try {
+                    const img = new Image();
+                    img.src = url;
+                    await img.decode();
+                    const scale = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.round(img.naturalWidth * scale);
+                    canvas.height = Math.round(img.naturalHeight * scale);
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#fff'; // прозрачный PNG не должен стать чёрным
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.88));
+                    return blob && blob.size < file.size ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
+                } catch (err) {
+                    return file;
+                } finally {
+                    URL.revokeObjectURL(url);
+                }
+            }
+
+            function onFileChosen(input) {
+                const box = input.parentElement.querySelector('[data-file-info]');
+                const img = box.querySelector('img');
+                const text = box.querySelector('span');
+                const file = input.files[0];
+                if (img.src) URL.revokeObjectURL(img.src);
+                img.removeAttribute('src');
+                img.classList.add('hidden');
+                readyPhotos.delete(input.name);
+                box.classList.toggle('hidden', !file);
+                if (!file) return;
+
+                text.innerText = `Выбрано: ${file.name}`;
+                if (input.dataset.kind !== 'photo') return;
+                readyPhotos.set(input.name, { file, ready: shrinkPhoto(file) });
+                img.onload = () => img.classList.remove('hidden');
+                img.src = URL.createObjectURL(file);
+            }
 
             function saveFormData() {
                 const form = document.getElementById('dynamic-volunteer-form');
@@ -334,6 +383,8 @@
                             inputs.forEach(cb => { cb.checked = data[key].includes(cb.value); });
                         } else {
                             inputs[0].value = data[key];
+                            // Такого варианта больше нет: показываем «Выберите вариант», а не пустоту
+                            if (inputs[0].tagName === 'SELECT' && inputs[0].selectedIndex < 0) inputs[0].selectedIndex = 0;
                         }
                     }
                 }
@@ -383,26 +434,30 @@
                             const opts = Array.isArray(q.options) ? q.options : [];
                             inputHtml = `<select name="q_${q.id}" class="${baseInputClass} cursor-pointer" ${requiredAttr}>
                                 <option value="" disabled selected>Выберите вариант</option>
-                                ${opts.map(o => `<option value="${o}">${o}</option>`).join('')}
+                                ${opts.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}
                             </select>`;
                         } else if (q.field_type === 'multiple_select') {
                             const opts = Array.isArray(q.options) ? q.options : [];
-                            inputHtml = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+                            inputHtml = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4" ${q.required ? 'data-required-group' : ''}>
                                 ${opts.map((o) => `
                                     <label class="flex items-start gap-3 p-3 md:p-4 bg-white border-2 border-gray-200 rounded-xl cursor-pointer hover:border-royal-blue hover:bg-blue-50/30 transition-all shadow-sm">
-                                        <input type="checkbox" name="q_${q.id}" value="${o}" class="mt-0.5 w-5 h-5 md:w-6 md:h-6 text-royal-blue rounded border-2 border-gray-300 focus:ring-royal-blue focus:ring-offset-1 flex-shrink-0">
-                                        <span class="text-sm md:text-base font-bold text-gray-800 leading-tight">${o}</span>
+                                        <input type="checkbox" name="q_${q.id}" value="${esc(o)}" class="mt-0.5 w-5 h-5 md:w-6 md:h-6 text-royal-blue rounded border-2 border-gray-300 focus:ring-royal-blue focus:ring-offset-1 flex-shrink-0">
+                                        <span class="text-sm md:text-base font-bold text-gray-800 leading-tight">${esc(o)}</span>
                                     </label>
                                 `).join('')}
                             </div>`;
                         } else if (q.field_type === 'photo' || q.field_type === 'video') {
                             const accept = q.field_type === 'photo' ? 'image/*' : 'video/*';
-                            inputHtml = `<input type="file" name="file_q_${q.id}" accept="${accept}" class="w-full p-2.5 md:p-3 bg-white border-2 border-dashed border-gray-300 rounded-xl text-black font-medium file:mr-3 md:file:mr-4 file:py-2 file:px-4 md:file:px-6 file:rounded-xl file:border-0 file:text-xs md:file:text-sm file:font-bold file:bg-royal-blue/10 file:text-royal-blue hover:file:bg-royal-blue hover:file:text-white transition-all shadow-sm cursor-pointer" ${requiredAttr}>`;
+                            inputHtml = `<input type="file" name="file_q_${q.id}" data-kind="${q.field_type}" accept="${accept}" class="w-full p-2.5 md:p-3 bg-white border-2 border-dashed border-gray-300 rounded-xl text-black font-medium file:mr-3 md:file:mr-4 file:py-2 file:px-4 md:file:px-6 file:rounded-xl file:border-0 file:text-xs md:file:text-sm file:font-bold file:bg-royal-blue/10 file:text-royal-blue hover:file:bg-royal-blue hover:file:text-white transition-all shadow-sm cursor-pointer" ${requiredAttr}>
+                                <div data-file-info class="hidden flex items-center gap-3 text-sm text-gray-700 font-medium">
+                                    <img alt="Ваше фото" class="hidden w-20 h-20 object-cover rounded-xl border border-gray-200 flex-shrink-0">
+                                    <span class="break-all"></span>
+                                </div>`;
                         }
 
                         questionsHtml += `
                             <div class="form-group flex flex-col gap-2 md:gap-3 text-left bg-white/40 p-1 rounded-xl">
-                                <label class="font-bold text-gray-900 text-lg md:text-xl tracking-tight leading-snug">${q.label}${reqStar}</label>
+                                <label class="font-bold text-gray-900 text-lg md:text-xl tracking-tight leading-snug">${esc(q.label)}${reqStar}</label>
                                 ${inputHtml}
                             </div>
                         `;
@@ -414,6 +469,7 @@
                     restoreFormData();
                     formState.addEventListener('input', saveFormData);
                     formState.addEventListener('change', saveFormData);
+                    formState.addEventListener('change', (e) => { if (e.target.type === 'file') onFileChosen(e.target); });
 
                 } catch (error) {
                     loader.innerHTML = '<p class="text-red-500 font-bold">Ошибка при загрузке анкеты.</p>';
@@ -429,6 +485,23 @@
                     const errorBox = document.getElementById('form-error');
                     const successBox = document.getElementById('form-success');
                     
+                    const showError = (message) => {
+                        errorBox.innerText = message;
+                        errorBox.classList.remove('hidden');
+                        submitBtn.disabled = false;
+                        submitBtn.innerText = 'Отправить заявку';
+                    };
+
+                    // У галочек нет встроенной проверки «выберите хотя бы одну»
+                    const emptyGroup = [...recruitmentForm.querySelectorAll('[data-required-group]')]
+                        .find(group => !group.querySelector('input:checked'));
+                    if (emptyGroup) {
+                        const label = emptyGroup.closest('.form-group').querySelector('label').innerText.replace(/\*$/, '').trim();
+                        showError(`Выберите хотя бы один вариант: «${label}»`);
+                        emptyGroup.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        return;
+                    }
+
                     submitBtn.disabled = true;
                     submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Отправка...';
                     errorBox.classList.add('hidden');
@@ -436,6 +509,7 @@
                     const formData = new FormData(recruitmentForm);
                     const apiFormData = new FormData();
                     const answers = {};
+                    let uploadSize = 0;
 
                     // 🔥 Гарантированно передаем slug активного набора
                     if (!activeRecruitmentSlug) {
@@ -452,8 +526,11 @@
 
                     for (let [key, value] of formData.entries()) {
                         if (key.startsWith('file_')) {
-                            const qId = key.replace('file_', '');
-                            apiFormData.append('TEXT__' + qId, value);
+                            if (!value.size) continue; // файл не выбран
+                            const photo = readyPhotos.get(key);
+                            const file = photo && photo.file === value ? await photo.ready : value;
+                            uploadSize += file.size;
+                            apiFormData.append(key, file);
                         } else {
                             if (answers[key]) {
                                 if (!Array.isArray(answers[key])) answers[key] = [answers[key]];
@@ -470,13 +547,19 @@
                     }
                     apiFormData.append('answers', JSON.stringify(answers));
 
+                    if (uploadSize > MAX_UPLOAD_MB * 1024 * 1024) {
+                        showError(`Файлы весят ${Math.ceil(uploadSize / 1024 / 1024)} МБ, а можно до ${MAX_UPLOAD_MB} МБ. Выберите видео покороче.`);
+                        return;
+                    }
+
                     try {
                         const response = await fetch('/api/recruitments/applications/', {
                             method: 'POST',
                             body: apiFormData
                         });
 
-                        const data = await response.json();
+                        // Ошибки прокси (слишком большой файл, сервер недоступен) приходят не в JSON
+                        const data = await response.json().catch(() => ({}));
 
                         if (response.ok) {
                             localStorage.removeItem(STORAGE_KEY + '_' + activeRecruitmentSlug);
@@ -487,16 +570,12 @@
                                 document.getElementById('success-icon').classList.replace('scale-0', 'scale-100');
                             }, 50);
                         } else {
-                            errorBox.innerText = data.error || 'Произошла ошибка при отправке.';
-                            errorBox.classList.remove('hidden');
-                            submitBtn.disabled = false;
-                            submitBtn.innerText = 'Отправить заявку';
+                            showError(data.error || (response.status === 413
+                                ? 'Файлы слишком большие. Выберите видео покороче.'
+                                : 'Сервер не принял заявку. Попробуйте ещё раз через минуту.'));
                         }
                     } catch (err) {
-                        errorBox.innerText = 'Ошибка сети. Проверьте подключение к интернету.';
-                        errorBox.classList.remove('hidden');
-                        submitBtn.disabled = false;
-                        submitBtn.innerText = 'Отправить заявку';
+                        showError('Ошибка сети. Проверьте подключение к интернету.');
                     }
                 });
             }
