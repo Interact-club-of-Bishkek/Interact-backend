@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
 from django.shortcuts import render, get_object_or_404
@@ -19,6 +20,7 @@ from .serializers import (
 
 from interact.permissions import IsManagement
 from applications_archive.models import ArchivedCommandApplication
+from applications_archive.requests import parse_bulk_archive
 from users.models import Volunteer
 
 logger = logging.getLogger(__name__)
@@ -191,6 +193,22 @@ class ApplicationArchiveView(APIView):
         else:
             ArchivedCommandApplication.objects.filter(application=application).delete()
         return Response({"id": application.id, "is_archived": is_archived})
+
+
+class ApplicationBulkArchiveView(APIView):
+    """Сразу несколько заявок: POST {"ids": [1, 2], "is_archived": true/false}."""
+    permission_classes = [IsManagement]
+
+    @transaction.atomic
+    def post(self, request):
+        ids, is_archived = parse_bulk_archive(request.data)
+        if is_archived:
+            # По одной, а не bulk_create(): иначе действие не попадёт в журнал изменений
+            for application in Application.objects.filter(id__in=ids, archive_entry__isnull=True):
+                ArchivedCommandApplication.objects.create(application=application, archived_by=request.user)
+        else:
+            ArchivedCommandApplication.objects.filter(application_id__in=ids).delete()
+        return Response({"is_archived": is_archived})
 
 
 class AddVolunteerToCommandView(APIView):

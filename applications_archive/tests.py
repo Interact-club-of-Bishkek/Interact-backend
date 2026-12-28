@@ -48,6 +48,30 @@ class ArchiveMixin:
             self.assertEqual(self.archive(self.app, value).status_code, 400)
         self.assertEqual(len(self.ids()), 2)
 
+    def bulk(self, ids, value=True):
+        return self.client.post(self.archive_base + "archive/", {"ids": ids, "is_archived": value}, format="json")
+
+    def test_bulk_archive_and_restore(self):
+        both = [self.app.id, self.other.id]
+        self.archive(self.app)  # уже в архиве, повтор не мешает остальным
+        self.assertEqual(self.bulk(both).status_code, 200)
+        self.assertEqual(self.ids(), [])
+        self.assertCountEqual(self.ids("?archived=true"), both)
+        self.assertEqual(self.bulk([self.app.id], False).status_code, 200)
+        self.assertEqual(self.ids(), [self.app.id])
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.status, "accepted")
+
+    def test_bulk_bad_request(self):
+        for ids in (None, [], "1", ["1"], [True]):
+            self.assertEqual(self.bulk(ids).status_code, 400)
+        self.assertEqual(self.bulk([self.app.id], "true").status_code, 400)
+        self.assertEqual(len(self.ids()), 2)
+
+    def test_bulk_only_management(self):
+        self.client.force_authenticate(make_user("cur2", role="curator"))
+        self.assertEqual(self.bulk([self.app.id]).status_code, 403)
+
     def test_only_management(self):
         for user in (make_user("vol"), make_user("cur", role="curator")):
             self.client.force_authenticate(user)

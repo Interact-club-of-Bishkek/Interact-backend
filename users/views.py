@@ -39,6 +39,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
+from applications_archive.requests import parse_bulk_archive
 from interact.permissions import IsManagement, is_management, is_submission_reviewer
 from points_window.services import REVIEW_CLOSED_MSG, as_dict, review_blocked_for
 from meetings.services import held_in
@@ -494,6 +495,19 @@ class RecruitmentApplicationArchiveView(APIView):
         application.is_archived = is_archived
         application.save(update_fields=["is_archived"])
         return Response({"id": application.id, "is_archived": is_archived})
+
+
+class RecruitmentApplicationBulkArchiveView(APIView):
+    """Сразу несколько заявок: POST {"ids": [1, 2], "is_archived": true/false}."""
+    permission_classes = [IsManagement]
+
+    def post(self, request):
+        ids, is_archived = parse_bulk_archive(request.data)
+        audited_update(
+            RecruitmentApplication.objects.filter(id__in=ids).exclude(is_archived=is_archived),
+            is_archived=is_archived,
+        )
+        return Response({"is_archived": is_archived})
 
 
 class ActiveRecruitmentView(generics.GenericAPIView):

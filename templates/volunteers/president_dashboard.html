@@ -141,6 +141,11 @@
                         <button onclick="switchStatus('archive')" id="status-archive" class="flex-1 sm:flex-none px-3 py-2.5 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-bold uppercase text-gray-400 hover:text-white transition text-center">Архив</button>
                     </div>
 
+                    <!-- Все показанные заявки сразу: в архив или обратно -->
+                    <button id="btnArchiveAll" onclick="setArchivedAll(this)" class="hidden w-full sm:w-auto px-4 py-3 sm:py-2 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white rounded-xl text-xs font-bold uppercase transition">
+                        <i class="fas fa-archive mr-1"></i> <span></span>
+                    </button>
+
                     <!-- Кнопки генерации PDF -->
                     <button id="btnPdfSchedule" onclick="downloadPdf('schedule')" class="hidden w-full sm:w-auto px-4 py-3 sm:py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-bold uppercase transition flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(168,85,247,0.3)]">
                         <i class="fas fa-file-pdf text-sm"></i> Расписание
@@ -399,6 +404,64 @@
                     </div>`;
         }
 
+        // Переложить уже сохранённые на сервере заявки между рабочим списком и архивом
+        function moveApps(tab, apps, archived) {
+            const ids = new Set(apps.map(a => a.id));
+            apps.forEach(a => { a.is_archived = archived; });
+            const key = tab === 'commands' ? 'commandsData' : 'volunteersData';
+            const without = list => list.filter(a => !ids.has(a.id));
+            const withApps = list => [...without(list), ...apps].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+            state[key] = archived ? without(state[key]) : withApps(state[key]);
+            if (state.archive[tab] !== null) {
+                state.archive[tab] = archived ? withApps(state.archive[tab]) : without(state.archive[tab]);
+            }
+        }
+
+        // Кнопка действует на то, что сейчас видно: вкладка, направление и поиск
+        function updateArchiveAllButton() {
+            const btn = document.getElementById('btnArchiveAll');
+            const count = state.currentFilteredList.length;
+            const inArchive = state.activeStatus === 'archive';
+            btn.classList.toggle('hidden', count === 0);
+            btn.querySelector('i').className = `fas ${inArchive ? 'fa-undo' : 'fa-archive'} mr-1`;
+            btn.querySelector('span').innerText = `${inArchive ? 'Вернуть все' : 'Все в архив'} (${count})`;
+        }
+
+        async function setArchivedAll(btn) {
+            const tab = state.activeTab;
+            const archived = state.activeStatus !== 'archive';
+            const apps = [...state.currentFilteredList];
+            if (!apps.length) return;
+            if (!confirm(archived
+                ? `Отправить в архив все показанные заявки: ${apps.length}? Их можно будет вернуть.`
+                : `Вернуть из архива все показанные заявки: ${apps.length}?`)) return;
+
+            btn.disabled = true;
+            try {
+                const res = await authFetch(`${tab === 'commands' ? API.commandsApps : API.volunteersStatus}archive/`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${state.token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ids: apps.map(a => a.id), is_archived: archived })
+                });
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.error || data.detail || 'Ошибка сервера');
+                }
+            } catch (e) {
+                showToast(e.message || 'Произошла ошибка!', 'error');
+                return;
+            } finally {
+                btn.disabled = false;
+            }
+
+            moveApps(tab, apps, archived);
+            showToast(`${archived ? 'Отправлено в архив' : 'Возвращено из архива'}: ${apps.length}`, 'success');
+            if (state.activeTab === tab) {
+                updateFilterDropdown();
+                renderViews();
+            }
+        }
+
         async function setArchived(app, archived, btn) {
             if (!app) return;
             const tab = state.activeTab;
@@ -420,15 +483,7 @@
                 return;
             }
 
-            app.is_archived = archived;
-            const key = tab === 'commands' ? 'commandsData' : 'volunteersData';
-            const byDate = (a, b) => new Date(b.created_at) - new Date(a.created_at);
-            const without = list => list.filter(a => a.id !== app.id);
-            state[key] = archived ? without(state[key]) : [...without(state[key]), app].sort(byDate);
-            if (state.archive[tab] !== null) {
-                state.archive[tab] = archived ? [...without(state.archive[tab]), app].sort(byDate) : without(state.archive[tab]);
-            }
-
+            moveApps(tab, [app], archived);
             showToast(archived ? 'Заявка в архиве' : 'Заявка вернулась из архива', 'success');
             if (state.currentApp === app) closeModal();
             if (state.activeTab === tab) {
@@ -489,6 +544,7 @@
         function renderViews() {
             if (state.activeTab === 'commands') renderCommands();
             else renderVolunteers();
+            updateArchiveAllButton();
         }
 
         function renderCommands() {
