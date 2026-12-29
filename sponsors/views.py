@@ -1,6 +1,6 @@
 from django.core.validators import MinValueValidator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import ProtectedError, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -54,12 +54,16 @@ class BaseViewSet(viewsets.GenericViewSet):
             raise PermissionDenied(message)
 
 
+def _managed_teams(access):
+    """Мини-команды направлений и команд, которыми человек руководит."""
+    return MiniTeam.objects.filter(Q(direction__in=access.directions) | Q(command__in=access.commands))
+
+
 def _projects(access):
     """Проекты, которые человек может вести: свои через мини-команды, у администрации все."""
     if access.is_management:
         return Project.objects.all()
-    teams = MiniTeam.objects.filter(Q(direction__in=access.directions) | Q(command__in=access.commands))
-    return Project.objects.filter(plans__miniteam__in=teams).distinct()
+    return Project.objects.filter(plans__miniteam__in=_managed_teams(access)).distinct()
 
 
 class TeamViewSet(BaseViewSet):
@@ -161,7 +165,7 @@ class TeamViewSet(BaseViewSet):
 
     def destroy(self, request, pk=None):
         team = self.get_object()
-        self.allow(self.access.manage(team), "Удалить мини-команду может куратор.")
+        self.allow(self.access.manage(team), "Удалить мини-команду может куратор, тимлидер или президент.")
         team.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -331,6 +335,18 @@ class ProjectViewSet(BaseViewSet):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+    def destroy(self, request, pk=None):
+        """Мини-команды проекта и их базы спонсоров остаются, но уже без проекта."""
+        project = self.get_object()
+        shared = project.plans.exclude(miniteam__in=_managed_teams(self.access)).exists()
+        self.allow(self.access.is_management or not shared,
+                   "С проектом работает мини-команда другого направления. Удалить его может президент.")
+        try:
+            project.delete()
+        except ProtectedError:
+            raise ValidationError({"detail": "В кассе проекта есть записи о деньгах. Сначала их должен убрать тот, кто внёс, или президент."})
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"])
     def publish(self, request, pk=None):
