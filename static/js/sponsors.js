@@ -414,7 +414,7 @@
         const { report } = team;
         const remove = canManage && team.rights.manage ? removal(team.title, [
             `Пропадут состав и база спонсоров (${report.total}). Вернуть их нельзя. Баллы волонтёров останутся.`,
-            team.project && `Проект «${team.project.name}» останется. Если он тоже не нужен, сначала удалите его во вкладке «Проекты».`,
+            team.project && `Проект «${team.project.name}» останется во вкладке «Проекты».`,
         ], `teams/${team.id}/`, () => {
             data.teams = data.teams.filter((item) => item.id !== team.id);
             return load();

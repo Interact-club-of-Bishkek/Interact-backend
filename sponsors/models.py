@@ -53,6 +53,32 @@ class MiniTeamPlan(models.Model):
             remind_at = (datetime.combine(now, self.deadline) - REMIND_BEFORE).time()
             self.reminded_on = now.date() if now.time() >= remind_at else None
         super().save(*args, **kwargs)
+        if self.project_id:
+            ProjectOwner.remember(self.project_id, self.miniteam)
+
+
+class ProjectOwner(models.Model):
+    """Чей проект: направления или команды. Остаётся, когда мини-команду удалили, чтобы кураторы видели проект."""
+
+    project = models.ForeignKey("projects.Project", on_delete=models.CASCADE, related_name="owners",
+                                verbose_name="Проект")
+    direction = models.ForeignKey("directions.VolunteerDirection", on_delete=models.CASCADE, null=True, blank=True,
+                                  related_name="+", verbose_name="Направление")
+    command = models.ForeignKey("commands.Command", on_delete=models.CASCADE, null=True, blank=True,
+                                related_name="+", verbose_name="Команда")
+
+    class Meta:
+        verbose_name = "Чей проект"
+        verbose_name_plural = "Чьи проекты"
+
+    def __str__(self):
+        return f"{self.project}: {self.direction or self.command}"
+
+    @classmethod
+    def remember(cls, project_id, team):
+        owner = {"project_id": project_id, "direction_id": team.direction_id, "command_id": team.command_id}
+        if (team.direction_id or team.command_id) and not cls.objects.filter(**owner).exists():
+            cls.objects.create(**owner)
 
 
 class ExtraRole(models.Model):

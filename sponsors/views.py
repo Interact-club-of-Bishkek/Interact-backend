@@ -18,7 +18,7 @@ from users.models import MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
 from .access import Access, candidates
 from .claims import allowed_tasks, claim_points, is_open, task_data
 from .excel import workbook
-from .models import EARLIEST_TIME, MiniTeamPlan, SponsorCheckin
+from .models import EARLIEST_TIME, MiniTeamPlan, ProjectOwner, SponsorCheckin
 from .reminders import BASE_URL
 from .roles import NAMES, roles_display, roles_of, set_roles, with_roles
 from .serializers import CheckinInputSerializer, ProjectFormSerializer, SponsorInputSerializer, team_data
@@ -54,16 +54,18 @@ class BaseViewSet(viewsets.GenericViewSet):
             raise PermissionDenied(message)
 
 
-def _managed_teams(access):
-    """Мини-команды направлений и команд, которыми человек руководит."""
-    return MiniTeam.objects.filter(Q(direction__in=access.directions) | Q(command__in=access.commands))
+def _managed(access):
+    """Мини-команды и проекты направлений и команд, которыми человек руководит."""
+    return Q(direction__in=access.directions) | Q(command__in=access.commands)
 
 
 def _projects(access):
-    """Проекты, которые человек может вести: свои через мини-команды, у администрации все."""
+    """Проекты, которые человек может вести, даже если мини-команды у них уже нет. У администрации все."""
     if access.is_management:
         return Project.objects.all()
-    return Project.objects.filter(plans__miniteam__in=_managed_teams(access)).distinct()
+    own = _managed(access)
+    return Project.objects.filter(Q(plans__miniteam__in=MiniTeam.objects.filter(own))
+                                  | Q(owners__in=ProjectOwner.objects.filter(own))).distinct()
 
 
 class TeamViewSet(BaseViewSet):
@@ -339,9 +341,11 @@ class ProjectViewSet(BaseViewSet):
     def destroy(self, request, pk=None):
         """Мини-команды проекта и их базы спонсоров остаются, но уже без проекта."""
         project = self.get_object()
-        shared = project.plans.exclude(miniteam__in=_managed_teams(self.access)).exists()
+        own = _managed(self.access)
+        shared = (project.plans.exclude(miniteam__in=MiniTeam.objects.filter(own)).exists()
+                  or project.owners.exclude(own).exists())
         self.allow(self.access.is_management or not shared,
-                   "С проектом работает мини-команда другого направления. Удалить его может президент.")
+                   "Проект общий с другим направлением или командой. Удалить его может президент.")
         try:
             project.delete()
         except ProtectedError:

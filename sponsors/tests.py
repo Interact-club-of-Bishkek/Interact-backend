@@ -1,7 +1,10 @@
 from datetime import datetime, time, timedelta
+from importlib import import_module
 from io import BytesIO
+from types import SimpleNamespace
 from unittest import mock
 
+from django.apps import apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
@@ -12,9 +15,10 @@ from rest_framework.test import APIClient
 from cash.models import CashEntry
 from commands.models import Command
 from directions.models import VolunteerDirection
+from logs.audit import audit_request
 from notifications.models import Notification
 from projects.models import Project
-from sponsors.models import MiniTeamPlan, SponsorCheckin
+from sponsors.models import MiniTeamPlan, ProjectOwner, SponsorCheckin
 from sponsors.reminders import send_due_reminders
 from users.models import ActivitySubmission, ActivityTask, AppSettings, MiniTeam, MiniTeamMembership, SponsorTask, Volunteer
 
@@ -567,6 +571,38 @@ class ProjectDraftTests(SponsorBaseTestCase):
         self.assertFalse(Project.objects.exists())
         self.assertTrue(SponsorTask.objects.filter(pk=sponsor.pk).exists())
         self.assertIsNone(self.team_data(self.curator, self.team)["project"])
+
+    def test_project_stays_with_curator_after_team_is_deleted(self):
+        self.api(self.curator, "delete", f"teams/{self.team.pk}/", status=204)
+        shown = self.api(self.curator, "get", "projects/").data["projects"]
+        self.assertEqual([p["id"] for p in shown], [self.project.pk])
+        self.assertEqual(self.api(self.other_curator, "get", "projects/").data["projects"], [])
+        self.api(self.curator, "patch", self.path, {"address": "Ош"})
+        again = self.new_team(title="Снова", project_name="", project=self.project.pk)
+        self.assertEqual(again.plan.project, self.project)
+        self.api(self.curator, "delete", f"teams/{again.pk}/", status=204)
+        self.api(self.curator, "delete", self.path, status=204)
+
+    def test_lost_projects_are_returned_from_the_log(self):
+        restore = import_module("sponsors.migrations.0006_fill_project_owners").fill
+        lead = self.person("lead", role="teamlead")
+        command = Command.objects.create(title="PR (#7)", leader=lead)
+        second = MiniTeam.objects.create(title="PR-обзвон", command=command)
+        fair = Project.objects.create(name="Ярмарка", is_published=False)
+        MiniTeamPlan.objects.create(miniteam=second, project=fair)
+        with audit_request(SimpleNamespace(user=self.president, path="/api/")):
+            self.team.delete()
+            second.delete()
+        kept = MiniTeam.objects.create(title="Живая", direction=self.media)
+        live = Project.objects.create(name="Фест", is_published=False)
+        MiniTeamPlan.objects.create(miniteam=kept, project=live)
+        ProjectOwner.objects.all().delete()
+        restore(apps, None)
+        restore(apps, None)
+        self.assertEqual(set(ProjectOwner.objects.values_list("project", "direction", "command")),
+                         {(self.project.pk, self.sport.pk, None), (fair.pk, None, command.pk),
+                          (live.pk, self.media.pk, None)})
+        self.assertEqual(ProjectOwner.objects.count(), 3)
 
     def test_team_lead_deletes_own_project_and_team(self):
         lead = self.person("lead", role="teamlead")
