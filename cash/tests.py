@@ -45,16 +45,42 @@ class CashTests(TestCase):
     def row(self, project=None):
         return next(p for p in self.president.get("/api/cash/").json() if p["id"] == (project or self.project).pk)
 
-    def test_only_management(self):
+    def test_strangers_see_nothing(self):
         entry = self.add(receipt=photo()).json()["id"]
         paths = ["/api/cash/", self.url, f"{self.url}{entry}/", f"{self.url}{entry}/receipt/", "/api/cash/excel/"]
-        for client, code in ((APIClient(), 401), (self.client_for("cur", "curator"), 403), (self.client_for("vol"), 403)):
+        for client, code in ((APIClient(), 401), (self.client_for("basist", "basist"), 403), (self.client_for("vol"), 403)):
             for path in paths:
                 self.assertEqual(client.get(path).status_code, code, path)
             self.assertEqual(client.post(self.url, {}).status_code, code)
             self.assertEqual(client.delete(f"{self.url}{entry}/").status_code, code)
         for path in paths:
             self.assertEqual(self.president.get(path).status_code, 200, path)
+
+    def test_curator_keeps_only_own_entries(self):
+        foreign = self.add(amount="999", receipt=photo()).json()["id"]
+        curator = self.client_for("cur", "curator")
+        data = {"project": self.project.pk, "kind": "income", "amount": "300", "title": "Билеты",
+                "date": timezone.localdate()}
+        own = curator.post(self.url, data).json()
+        self.assertEqual(own["author"], "cur")
+        rows = {row["id"]: row for row in curator.get("/api/cash/").json()}
+        self.assertEqual(set(rows), {self.project.pk, self.other.pk})  # выбирать можно из всех проектов
+        self.assertEqual([float(rows[self.project.pk][key]) for key in ("income", "expense", "count", "no_receipt")],
+                         [300, 0, 1, 0])
+        listed = curator.get(self.url, {"project": self.project.pk}).json()
+        self.assertEqual([entry["id"] for entry in listed], [own["id"]])
+        for path in (f"{self.url}{foreign}/", f"{self.url}{foreign}/receipt/"):
+            self.assertEqual(curator.get(path).status_code, 404)
+        self.assertEqual(curator.patch(f"{self.url}{foreign}/", {"amount": "1"}).status_code, 404)
+        self.assertEqual(curator.delete(f"{self.url}{foreign}/").status_code, 404)
+        book = load_workbook(BytesIO(curator.get("/api/cash/excel/").content))
+        self.assertEqual([c.value for c in book["Сводка"][5]], ["Interact Cup", 300, 0, 300, 0])
+        self.assertEqual([book["Interact Cup"].cell(row, 4).value for row in (5, 6, 7, 8)], [300, 300, 0, 300])
+        # Президент видит всё и может поправить
+        self.assertEqual((float(self.row()["income"]), float(self.row()["expense"])), (300, 999))
+        self.assertEqual(self.president.patch(f"{self.url}{own['id']}/", {"amount": "350"}).json()["author"], "cur")
+        self.assertEqual(curator.patch(f"{self.url}{own['id']}/", {"amount": "400"}).status_code, 200)
+        self.assertEqual(curator.delete(f"{self.url}{own['id']}/").status_code, 204)
 
     def test_totals(self):
         self.add(kind="income", amount="1000", title="Спонсор")

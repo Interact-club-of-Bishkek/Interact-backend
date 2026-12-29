@@ -5,7 +5,7 @@ from .models import CashEntry
 
 @admin.register(CashEntry)
 class CashEntryAdmin(admin.ModelAdmin):
-    """Только просмотр. Записи и фото чеков ведёт президент в своей панели."""
+    """Только просмотр. Записи и фото чеков ведут кураторы и президент в своих панелях."""
 
     list_display = ("date", "project", "kind", "amount", "title", "has_receipt", "created_by")
     list_filter = ("kind", "project")

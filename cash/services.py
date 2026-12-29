@@ -1,27 +1,31 @@
 from decimal import Decimal
 
-from django.db.models import Count, DecimalField, Q, Sum, Value
+from django.db.models import Count, DecimalField, Prefetch, Q, Sum, Value
 from django.db.models.functions import Coalesce
 
+from interact.permissions import is_management
 from projects.models import Project
 
+from .access import visible_entries
 from .models import CashEntry
 
 
-def _sum(kind):
-    return Coalesce(Sum("cash_entries__amount", filter=Q(cash_entries__kind=kind)), Value(Decimal(0)),
+def _sum(kind, visible):
+    return Coalesce(Sum("cash_entries__amount", filter=visible & Q(cash_entries__kind=kind)), Value(Decimal(0)),
                     output_field=DecimalField())
 
 
-def projects_with_totals():
-    """Все проекты с суммами, сначала новые."""
+def projects_with_totals(user):
+    """Все проекты, сначала новые. Суммы и записи только те, что видны человеку."""
+    visible = Q(cash_entries__isnull=False) if is_management(user) else Q(cash_entries__created_by=user)
     return Project.objects.annotate(
-        income=_sum(CashEntry.INCOME),
-        expense=_sum(CashEntry.EXPENSE),
-        entries_count=Count("cash_entries"),
+        income=_sum(CashEntry.INCOME, visible),
+        expense=_sum(CashEntry.EXPENSE, visible),
+        entries_count=Count("cash_entries", filter=visible),
         # Чек нужен только к расходу
-        no_receipt=Count("cash_entries", filter=Q(cash_entries__kind=CashEntry.EXPENSE, cash_entries__receipt="")),
-    ).order_by("-created_at", "-pk")
+        no_receipt=Count("cash_entries",
+                         filter=visible & Q(cash_entries__kind=CashEntry.EXPENSE, cash_entries__receipt="")),
+    ).prefetch_related(Prefetch("cash_entries", visible_entries(user), to_attr="visible_entries")).order_by("-created_at", "-pk")
 
 
 def totals(project):

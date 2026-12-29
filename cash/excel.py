@@ -55,7 +55,7 @@ def _start(sheet, title, columns):
 def _project(sheet, project):
     _start(sheet, project.name, ENTRIES)
     row = 4
-    for row, entry in enumerate(reversed(project.cash_entries.all()), 5):
+    for row, entry in enumerate(reversed(project.visible_entries), 5):
         author = entry.created_by
         receipt = "есть" if entry.receipt else "нет" if entry.kind == "expense" else ""
         _write(sheet, row, [entry.date, entry.get_kind_display(), entry.title, entry.amount, receipt,

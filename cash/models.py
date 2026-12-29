@@ -12,7 +12,7 @@ def receipt_path(instance, filename):
 
 
 class CashEntry(models.Model):
-    """Одна запись в кассе проекта. Итоги не хранятся, их считает services.totals()."""
+    """Одна запись в кассе проекта: её вносит куратор или президент. Итоги не хранятся, их считает services.totals()."""
 
     INCOME, EXPENSE = "income", "expense"
     KINDS = [(INCOME, "Доход"), (EXPENSE, "Расход")]

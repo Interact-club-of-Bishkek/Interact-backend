@@ -1,6 +1,9 @@
-/* Касса проектов в панели президента: доходы, расходы, фото чеков, Excel.
+/* Касса проектов: доходы, расходы, фото чеков, Excel.
  *
- * <div data-cash></div>, loadCash() загружает список при открытии вкладки.
+ * <div data-cash></div>        — президент: все проекты и записи
+ * <div data-cash="own"></div>  — куратор: добавляет запись, выбирая проект, и видит только свои записи
+ *
+ * loadCash() загружает список при открытии вкладки.
  * Нужен auth.js. Стили sb-* берутся из sponsors.js. Весь текст из базы вставляется через textContent.
  */
 (() => {
@@ -9,6 +12,7 @@
     const box = document.querySelector('[data-cash]');
     if (!box) return;
 
+    const own = box.dataset.cash === 'own';
     const API = '/api/cash/';
     const KINDS = { income: 'Доход', expense: 'Расход' };
     const TITLES = { income: 'От кого', expense: 'На что' };
@@ -107,12 +111,13 @@
             return;
         }
         const total = { income: 0, expense: 0, no_receipt: 0 };
+        const kept = own ? projects.filter((p) => p.count) : projects;
         projects.forEach((p) => Object.keys(total).forEach((key) => { total[key] += Number(p[key]); }));
         total.balance = total.income - total.expense;
 
         const grid = el('div', 'cs-grid');
         const fill = () => {
-            const found = projects.filter((p) => p.name.toLowerCase().includes(search.trim().toLowerCase()));
+            const found = kept.filter((p) => p.name.toLowerCase().includes(search.trim().toLowerCase()));
             // Сначала проекты, где касса уже ведётся
             found.sort((a, b) => Boolean(b.count) - Boolean(a.count));
             grid.replaceChildren(...(found.length ? found.map(projectCard) : [el('p', 'sb-muted', 'Такого проекта нет.')]));
@@ -121,15 +126,30 @@
         input.setAttribute('aria-label', 'Поиск проекта');
         input.addEventListener('input', () => { search = input.value; fill(); });
         fill();
-        box.replaceChildren(
-            el('div', 'sb-card', el('div', 'cs-head', el('h2', 'sb-title', 'Все проекты вместе'), excelButton('Скачать Excel')),
-                sums(total), receiptWarning(total)),
-            el('div', 'sb-controls', input), grid);
+        const summary = el('div', 'sb-card',
+            el('div', 'cs-head', el('h2', 'sb-title', own ? 'Мои записи по всем проектам' : 'Все проекты вместе'), excelButton('Скачать Excel')),
+            sums(total), receiptWarning(total));
+        box.replaceChildren(...(own ? [entryForm()] : []),
+            ...(kept.length ? [summary, el('div', 'sb-controls', input), grid]
+                : [el('p', 'sb-muted', 'Вы ещё ничего не записывали. Ваши записи увидит президент.')]));
     }
 
     // ---------- один проект ----------
 
+    // Выбор проекта: сначала те, что идут сейчас, потом архив
+    function projectSelect() {
+        const group = (label, items) => {
+            const node = Object.assign(el('optgroup', '', ...items.map((p) => new Option(p.name, p.id))), { label });
+            return items.length ? node : null;
+        };
+        const select = el('select', 'sb-input', new Option('Выберите проект', ''),
+            group('Сейчас', projects.filter((p) => !p.is_archived)), group('В архиве', projects.filter((p) => p.is_archived)));
+        select.required = true;
+        return select;
+    }
+
     function entryForm(entry, onCancel) {
+        const project = current ? null : projectSelect();
         let kind = entry ? entry.kind : 'expense';
         const amount = Object.assign(el('input', 'sb-input'), {
             type: 'text', inputMode: 'decimal', required: true, placeholder: '0', value: entry ? String(Number(entry.amount)).replace('.', ',') : '',
@@ -157,6 +177,7 @@
         const field = (label, input) => el('label', 'sb-field', typeof label === 'string' ? el('span', '', label) : label, input);
         const form = el('form', entry ? 'cs-edit' : 'sb-card',
             entry ? null : el('h3', 'sb-label', 'Новая запись'), kinds,
+            project ? field('Проект', project) : null,
             el('div', 'sb-grid', field('Сумма, сом', amount), field(titleLabel, title), field('Дата', date),
                 field(entry && entry.has_receipt ? 'Заменить фото чека' : 'Фото чека (не обязательно)', photo)),
             entry && entry.has_receipt ? el('label', 'cs-check', remove, el('span', '', 'Убрать фото чека')) : null,
@@ -168,12 +189,13 @@
                 const value = amount.value.replace(/\s/g, '').replace(',', '.');
                 if (!/^\d+(\.\d{1,2})?$/.test(value) || !Number(value)) throw new Error('Напишите сумму числом, например 1500 или 99,50.');
                 const body = new FormData();
-                Object.entries({ project: current, kind, amount: value, title: title.value, date: date.value })
+                Object.entries({ project: current || project.value, kind, amount: value, title: title.value, date: date.value })
                     .forEach(([key, item]) => body.append(key, item));
                 if (photo.files[0]) body.append('receipt', photo.files[0]);
                 if (remove.checked) body.append('remove_receipt', 'true');
                 await send(entry ? `entries/${entry.id}/` : 'entries/', { method: entry ? 'PATCH' : 'POST', body });
-                await refresh();
+                if (project) await openProject(Number(project.value)); // сразу видно новую запись
+                else await refresh();
             });
         });
         return form;
@@ -240,10 +262,11 @@
         }));
         box.replaceChildren(
             el('div', 'sb-bar', button('← Все проекты', 'plain', () => { current = null; renderProjects(); })),
-            el('div', 'sb-card', el('h2', 'sb-title', project.name), sums(project), receiptWarning(project),
+            el('div', 'sb-card', el('h2', 'sb-title', project.name),
+                own ? el('p', 'sb-muted', 'Здесь только Ваши записи. Общую кассу проекта видит президент.') : null, sums(project), receiptWarning(project),
                 entries.length ? el('div', 'sb-row cs-gap cs-top', copy, excelButton('Скачать Excel', project)) : null, error),
             entryForm(),
-            el('div', 'sb-card', el('h3', 'sb-label', 'Записи'),
+            el('div', 'sb-card', el('h3', 'sb-label', own ? 'Мои записи' : 'Записи'),
                 entries.length ? el('ul', 'cs-list', ...entries.map(entryRow)) : el('p', 'sb-muted', 'Записей пока нет.')));
     }
 

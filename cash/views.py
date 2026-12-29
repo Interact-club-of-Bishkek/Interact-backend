@@ -7,8 +7,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from interact.images import to_jpeg
-from interact.permissions import IsManagement
 
+from .access import CanKeepCash, visible_entries
 from .excel import workbook
 from .models import CashEntry
 from .services import projects_with_totals, totals
@@ -59,34 +59,33 @@ class CashEntrySerializer(serializers.ModelSerializer):
 class CashView(APIView):
     """Список проектов с итогами."""
 
-    permission_classes = [IsManagement]
+    permission_classes = [CanKeepCash]
 
     def get(self, request):
-        return Response([totals(project) for project in projects_with_totals()])
+        return Response([totals(project) for project in projects_with_totals(request.user)])
 
 
 class CashExcelView(APIView):
     """Касса всех проектов или одного (?project=)."""
 
-    permission_classes = [IsManagement]
+    permission_classes = [CanKeepCash]
 
     def get(self, request):
-        projects = projects_with_totals().filter(entries_count__gt=0)
+        projects = projects_with_totals(request.user).filter(entries_count__gt=0)
         if (project := request.query_params.get("project")) is not None:
             projects = projects.filter(pk=project) if project.isdecimal() else projects.none()
-        response = HttpResponse(workbook(projects.prefetch_related("cash_entries__created_by")), content_type=XLSX)
+        response = HttpResponse(workbook(projects), content_type=XLSX)
         response["Content-Disposition"] = f'attachment; filename="cash-{timezone.localdate():%Y-%m-%d}.xlsx"'
         return response
 
 
 class CashEntryViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsManagement]
+    permission_classes = [CanKeepCash]
     serializer_class = CashEntrySerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
-    queryset = CashEntry.objects.select_related("created_by")
 
     def get_queryset(self):
-        found = super().get_queryset()
+        found = visible_entries(self.request.user)
         if self.action == "list":
             project = self.request.query_params.get("project", "")
             return found.filter(project=project) if project.isdecimal() else found.none()
