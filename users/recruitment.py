@@ -3,24 +3,18 @@
 Ответы лежат в JSON вида {"q_12": "..."}. Postgres не хранит порядок ключей в JSON,
 поэтому порядок и тексты вопросов всегда берём из самих вопросов набора.
 """
-import io
 import json
 import os
 import re
-import warnings
 
-from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-from PIL import Image, ImageOps
-from pillow_heif import register_heif_opener
+
+from interact.images import to_jpeg
 
 from .models import Recruitment, RecruitmentApplication, RecruitmentAttachment
 
-register_heif_opener()  # фото с iPhone (HEIC), браузеры их не показывают
-
-PHOTO_MAX_SIDE = 2000
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv", ".avi"}
 LABEL_MAX = RecruitmentAttachment._meta.get_field("label").max_length
 
@@ -118,27 +112,10 @@ def _prepare_file(question, upload):
 
 
 def _to_jpeg(question, upload):
-    """Любое фото, включая HEIC, превращаем в обычный JPEG: ровный, без геометки, разумного размера."""
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
-            image = Image.open(upload)
-            image.draft("RGB", (PHOTO_MAX_SIDE, PHOTO_MAX_SIDE))  # большой JPEG сразу читаем уменьшенным
-            profile = image.info.get("icc_profile")
-            image = ImageOps.exif_transpose(image)
-            image.thumbnail((PHOTO_MAX_SIDE, PHOTO_MAX_SIDE))
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return to_jpeg(upload)
+    except ValueError:
         raise FormError(f"«{question.label}»: не получилось открыть фото. Выберите другое, лучше JPG или PNG.")
-
-    if image.mode != "RGB":
-        # Прозрачный фон в JPEG стал бы чёрным
-        rgba = image.convert("RGBA")
-        image = Image.new("RGB", rgba.size, "white")
-        image.paste(rgba, mask=rgba.getchannel("A"))
-        profile = None
-    out = io.BytesIO()
-    image.save(out, "JPEG", quality=88, icc_profile=profile, exif=b"")
-    return ContentFile(out.getvalue(), name="photo.jpg")
 
 
 # ---------- чтение ответов ----------

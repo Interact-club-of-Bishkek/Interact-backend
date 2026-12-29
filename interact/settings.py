@@ -88,6 +88,7 @@ INSTALLED_APPS = [
     'points_window',
     'sponsors',
     'applications_archive',
+    'cash',
 ]
 
 SITE_ID = 1
