@@ -637,11 +637,56 @@
         if (canManage) projects = await request('projects/');
     }
 
+    /** Обложка целиком поверх страницы. Закрывается нажатием или клавишей Esc. */
+    function showCover(src, name) {
+        const picture = el('img');
+        picture.src = src;
+        picture.alt = `Обложка: ${name}`;
+        const dialog = el('dialog', 'sb-viewer', picture, button('Закрыть', 'main'));
+        dialog.setAttribute('aria-label', picture.alt);
+        dialog.addEventListener('click', () => dialog.close());
+        dialog.addEventListener('close', () => dialog.remove());
+        document.body.append(dialog);
+        dialog.showModal();
+    }
+
+    /** Картинка обложки, по нажатию открывается целиком. */
+    function coverButton(src, name, className, onError) {
+        const picture = el('img');
+        picture.alt = '';
+        const node = button(picture, 'cover', () => showCover(src, name));
+        node.classList.add(className);
+        node.title = 'Посмотреть обложку';
+        node.setAttribute('aria-label', `Посмотреть обложку: ${name}`);
+        picture.addEventListener('error', () => { node.remove(); onError?.(); });
+        picture.src = src;
+        return node;
+    }
+
+    /** Обложка в форме: сейчас стоит эта, а после выбора файла сразу видно новую. */
+    function coverPreview(project, image) {
+        const box = el('div', 'sb-preview');
+        let chosen = null;
+        const draw = () => {
+            if (chosen) URL.revokeObjectURL(chosen);
+            chosen = image.files.length ? URL.createObjectURL(image.files[0]) : null;
+            const src = chosen || project.image;
+            const label = el('p', 'sb-muted', chosen ? 'Новая обложка, ещё не сохранена' : 'Обложка сейчас');
+            box.replaceChildren(...(src ? [label, coverButton(src, project.name, 'sb-cover-full', () => {
+                label.textContent = 'Не получилось показать это фото. Лучше взять JPG или PNG.';
+            })] : []));
+        };
+        image.addEventListener('change', draw);
+        draw();
+        return box;
+    }
+
     function projectCard(project) {
         const teams = data.teams.filter((team) => team.project?.id === project.id);
         const state = project.is_archived ? ['pending', 'В архиве'] : project.is_published ? ['agreed', 'На сайте']
             : ['review', 'Не готов'];
         const card = el('article', 'sb-card', el('div', 'sb-head',
+            project.image ? coverButton(project.image, project.name, 'sb-cover-small') : null,
             el('div', '', el('h3', 'sb-title', project.name),
                 el('p', 'sb-muted', teams.length ? `Мини-команды: ${teams.map((team) => team.title).join(', ')}`
                     : 'Мини-команд нет')),
@@ -688,6 +733,7 @@
             named('Начало', 'time_start', input('datetime-local', { value: localTime(project.time_start) })),
             named('Конец', 'time_end', input('datetime-local', { value: localTime(project.time_end) })),
             named(project.image ? 'Заменить обложку' : 'Обложка', 'image', image)),
+        coverPreview(project, image),
         named('Описание', 'title', input('textarea', { rows: 5, maxLength: 5000, value: project.title })),
         el('p', 'sb-muted', 'Время бишкекское.'));
 
@@ -909,6 +955,15 @@
         .sb-plain, .sb-tab { background: transparent; border-color: rgba(128,140,160,.5); color: inherit; }
         .sb-tab[aria-pressed="true"] { background: #2563EB; border-color: #2563EB; color: #fff; }
         .sb-danger { background: transparent; border-color: #ef4444; color: #ef4444; }
+        .sb-cover { min-height: 0; padding: 0; overflow: hidden; border-color: rgba(128,140,160,.4); background: rgba(128,140,160,.12); cursor: zoom-in; }
+        .sb-cover img { display: block; }
+        .sb-cover-small { flex: none; width: 88px; height: 88px; } .sb-cover-small img { width: 100%; height: 100%; object-fit: cover; }
+        .sb-cover-small + div { flex-basis: 150px; }
+        .sb-cover-full { max-width: 100%; margin-top: 6px; } .sb-cover-full img { max-width: 100%; max-height: 280px; }
+        .sb-preview { margin-top: 10px; }
+        .sb-viewer { max-width: 100vw; max-height: 100vh; margin: auto; padding: 0; border: 0; background: none; text-align: center; cursor: zoom-out; }
+        .sb-viewer::backdrop { background: rgba(0,0,0,.85); }
+        .sb-viewer img { display: block; max-width: 94vw; max-height: calc(100vh - 100px); margin: 0 auto 12px; border-radius: 12px; }
         .sb-choices { display: flex; flex-wrap: wrap; gap: 8px; }
         .sb-choice { opacity: .45; } .sb-choice[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 3px #3b82f6; }
         .sb-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(128,140,160,.25); }
