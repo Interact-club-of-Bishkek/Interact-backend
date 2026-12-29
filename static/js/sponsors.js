@@ -104,6 +104,27 @@
         return node;
     }
 
+    /** Кнопка «Удалить» и вопрос под ней: что пропадёт, а что останется. */
+    function removal(name, notes, path, done) {
+        const error = errorLine();
+        const open = button('Удалить', 'danger', () => {
+            panel.hidden = !panel.hidden;
+            error.textContent = '';
+            open.setAttribute('aria-expanded', String(!panel.hidden));
+        });
+        open.setAttribute('aria-expanded', 'false');
+        open.setAttribute('aria-label', `Удалить: ${name}`);
+        const sure = button('Да, удалить', 'danger', () => run(sure, error, async () => {
+            await request(path, 'DELETE');
+            await done();
+        }));
+        const panel = el('div', 'sb-form', el('p', 'sb-label', `Удалить «${name}»?`),
+            notes.map((note) => note && el('p', 'sb-muted', note)), error,
+            el('div', 'sb-row', sure, button('Отмена', 'plain', () => open.click())));
+        panel.hidden = true;
+        return { open, panel };
+    }
+
     const day = (iso) => iso.split('-').reverse().slice(0, 2).join('.');
     const fullDay = (iso) => iso.split('-').reverse().join('.');
     const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bishkek' }).format(new Date());
@@ -391,8 +412,16 @@
         const leaders = team.members.filter((member) => member.roles.includes('mini_curator')).map((member) => member.name);
         const fact = (label, value) => el('div', '', el('dt', '', label), el('dd', '', value));
         const { report } = team;
+        const remove = canManage && team.rights.manage ? removal(team.title, [
+            `Пропадут состав и база спонсоров (${report.total}). Вернуть их нельзя. Баллы волонтёров останутся.`,
+            team.project && `Проект «${team.project.name}» останется. Если он тоже не нужен, сначала удалите его во вкладке «Проекты».`,
+        ], `teams/${team.id}/`, () => {
+            data.teams = data.teams.filter((item) => item.id !== team.id);
+            return load();
+        }) : null;
         const card = el('article', 'sb-card',
-            el('div', 'sb-head', el('h3', 'sb-title', team.title), toggle),
+            el('div', 'sb-head', el('h3', 'sb-title', team.title), el('div', 'sb-row sb-actions', toggle, remove?.open)),
+            remove?.panel,
             el('dl', 'sb-facts',
                 fact('Проект', team.project ? `${team.project.name}${team.project.is_published ? '' : ' (не готов)'}` : 'Не указан'),
                 fact('Мини-куратор', leaders.join(', ') || 'Не назначен'),
@@ -547,13 +576,8 @@
             await loadProjects();
             replaceTeam(result);
         }));
-        const remove = confirmButton('Удалить мини-команду', 'Удалить вместе с базой?', (node) => run(node, error, async () => {
-            await request(`teams/${team.id}/`, 'DELETE');
-            data.teams = data.teams.filter((item) => item.id !== team.id);
-            render();
-        }));
         return el('div', 'sb-form', el('p', 'sb-label', 'Название и проект'),
-            el('div', 'sb-grid', field('Название', title), picker.nodes), error, el('div', 'sb-row', save, remove));
+            el('div', 'sb-grid', field('Название', title), picker.nodes), error, el('div', 'sb-row', save));
     }
 
     // ---------- новая мини-команда ----------
@@ -625,7 +649,7 @@
         if (!project.is_published && project.missing.length) {
             card.append(el('p', 'sb-warn', `Осталось заполнить: ${project.missing.join(', ').toLowerCase()}`));
         }
-        const controls = el('div', 'sb-row');
+        const controls = el('div', 'sb-row sb-gap');
         if (project.is_published) {
             const link = el('a', 'sb-btn sb-plain', 'Открыть на сайте');
             link.href = `/projects/${project.slug}/`;
@@ -633,7 +657,12 @@
             link.rel = 'noopener';
             controls.append(link);
         }
-        card.append(controls);
+        const remove = removal(project.name, [
+            project.is_published ? 'Проект пропадёт с сайта и из архива. Вернуть его нельзя.' : 'Черновик пропадёт. Вернуть его нельзя.',
+            teams.length && 'Мини-команды и их базы спонсоров останутся, но без проекта.',
+        ], `projects/${project.id}/`, load);
+        controls.append(remove.open);
+        card.append(controls, remove.panel);
 
         const details = el('details', 'sb-form', el('summary', '', project.is_published ? 'Изменить' : 'Заполнить и опубликовать'));
         details.addEventListener('toggle', () => {
@@ -859,6 +888,8 @@
         .sb-card { margin-bottom: 16px; padding: 20px; border: 1px solid rgba(128,140,160,.3); border-radius: 20px; background: rgba(128,140,160,.1); color: inherit; font-size: 15px; line-height: 1.45; text-align: left; overflow-wrap: anywhere; }
         .sb-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
         .sb-head > div { flex: 1 1 240px; min-width: 0; }
+        .sb-head > .sb-actions { flex: 0 0 auto; }
+        .sb-gap { margin-top: 12px; }
         .sb-kicker { margin: 0 0 2px; font-size: 13px; font-weight: 700; opacity: .75; }
         .sb-title { margin: 0; font-size: 19px; font-weight: 800; line-height: 1.25; }
         .sb-label { margin: 0 0 8px; font-size: 15px; font-weight: 800; }

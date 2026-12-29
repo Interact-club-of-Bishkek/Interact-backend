@@ -9,6 +9,7 @@ from openpyxl import load_workbook
 from PIL import Image
 from rest_framework.test import APIClient
 
+from cash.models import CashEntry
 from commands.models import Command
 from directions.models import VolunteerDirection
 from notifications.models import Notification
@@ -557,6 +558,40 @@ class ProjectDraftTests(SponsorBaseTestCase):
             self.assertEqual(self.api(user, "get", "projects/").data["projects"], [])
         self.fill(self.president)
         self.assertEqual(self.api(self.curator, "get", "projects/").data["projects"][0]["missing"], [])
+
+    def test_curator_deletes_project_but_team_stays(self):
+        sponsor = self.new_sponsor(self.team, self.anna)
+        for user in (self.other_curator, self.leader, self.basist, self.anna):
+            self.api(user, "delete", self.path, status=404)
+        self.api(self.curator, "delete", self.path, status=204)
+        self.assertFalse(Project.objects.exists())
+        self.assertTrue(SponsorTask.objects.filter(pk=sponsor.pk).exists())
+        self.assertIsNone(self.team_data(self.curator, self.team)["project"])
+
+    def test_team_lead_deletes_own_project_and_team(self):
+        lead = self.person("lead", role="teamlead")
+        command = Command.objects.create(title="PR", leader=lead)
+        team = MiniTeam.objects.create(title="PR-обзвон", command=command)
+        project = Project.objects.create(name="Ярмарка", is_published=False)
+        MiniTeamPlan.objects.create(miniteam=team, project=project)
+        self.api(lead, "delete", self.path, status=404)
+        self.api(lead, "delete", f"teams/{self.team.pk}/", status=404)
+        self.api(lead, "delete", f"projects/{project.pk}/", status=204)
+        self.api(lead, "delete", f"teams/{team.pk}/", status=204)
+
+    def test_shared_project_is_deleted_by_president_only(self):
+        other = MiniTeam.objects.create(title="Медиа", direction=self.media)
+        MiniTeamPlan.objects.create(miniteam=other, project=self.project)
+        self.api(self.curator, "delete", self.path, status=403)
+        self.api(self.president, "delete", self.path, status=204)
+        self.api(self.president, "delete", f"teams/{other.pk}/", status=204)
+
+    def test_project_with_money_is_not_deleted(self):
+        CashEntry.objects.create(project=self.project, kind="income", amount=100, title="Спонсор")
+        for user in (self.curator, self.president):
+            response = self.api(user, "delete", self.path, status=400)
+            self.assertIn("касс", str(response.data))
+        self.assertTrue(Project.objects.filter(pk=self.project.pk).exists())
 
     def test_same_names_get_different_addresses(self):
         self.assertEqual(Project.objects.create(name="Турнир по футболу", is_published=False).slug,
