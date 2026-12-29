@@ -30,7 +30,9 @@ TRACKED_APPS = {"users", "commands", "directions", "projects", "teatre", "meetin
 # Переписка с ИИ-чатом — не изменения данных, а поток сообщений
 EXCLUDED_MODELS = {"users.chatsession", "users.chatmessage",
                    # История отметок по спонсорам хранится сама, вердикт и так виден в журнале
-                   "sponsors.sponsortracking", "sponsors.sponsorcheckin"}
+                   "sponsors.sponsortracking", "sponsors.sponsorcheckin",
+                   # Служебная запись, создаётся сама вместе с проектом мини-команды
+                   "sponsors.projectowner"}
 # Служебные поля, которые меняются сами и только засоряют журнал
 IGNORED_FIELDS = {"last_login", "reminded_on"}
 # Значения не показываем, только факт изменения
