@@ -559,6 +559,14 @@ class ProjectDraftTests(SponsorBaseTestCase):
         self.fill(self.president)
         self.assertEqual(self.api(self.curator, "get", "projects/").data["projects"][0]["missing"], [])
 
+    def test_curator_and_president_get_the_cover(self):
+        self.assertIsNone(self.api(self.curator, "get", "projects/").data["projects"][0]["image"])
+        self.fill()
+        self.project.refresh_from_db()
+        for user in (self.curator, self.president):
+            image = self.api(user, "get", "projects/").data["projects"][0]["image"]
+            self.assertTrue(image.endswith(self.project.image.url), image)
+
     def test_curator_deletes_project_but_team_stays(self):
         sponsor = self.new_sponsor(self.team, self.anna)
         for user in (self.other_curator, self.leader, self.basist, self.anna):
