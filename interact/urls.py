@@ -80,6 +80,7 @@ urlpatterns = [
     path('', include('feedback.urls')),           # Жалобы и идеи
     path('', include('challenges.urls')),      # Челленджи клуба
     path('', include('sponsors.urls')),        # Мини-команды и база спонсоров
+    path('', include('cash.urls')),            # Касса проектов
     path('', include('stats.urls')),           # Статистика и итоги года
 
     # ------------------ Swagger ------------------

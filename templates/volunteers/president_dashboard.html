@@ -47,6 +47,7 @@
     {% include "volunteers/_motivation.html" %}
     {% include "volunteers/_stats.html" %}
     {% include "volunteers/_sponsors.html" %}
+    {% include "volunteers/_cash.html" %}
 </head>
 <body class="flex h-screen overflow-hidden relative">
 
@@ -76,6 +77,9 @@
             </button>
             <button onclick="switchTab('sponsors')" id="tab-sponsors" class="side-btn">
                 <i class="fas fa-handshake w-5"></i> Проекты и спонсоры
+            </button>
+            <button onclick="switchTab('cash')" id="tab-cash" class="side-btn">
+                <i class="fas fa-wallet w-5"></i> Касса
             </button>
             <button onclick="switchTab('meetings')" id="tab-meetings" class="side-btn">
                 <i class="fas fa-calendar-check w-5"></i> Собрания
@@ -178,6 +182,11 @@
         <!-- Мини-команды, проекты и база спонсоров -->
         <section id="sec-sponsors" class="pb-20 hidden">
             <div data-sponsor-base="manage"></div>
+        </section>
+
+        <!-- Касса проектов -->
+        <section id="sec-cash" class="pb-20 hidden">
+            <div data-cash></div>
         </section>
 
         <!-- Собрания -->
@@ -840,18 +849,19 @@
             state.activeTab = tab;
             state.filterValue = 'all';
             
-            ['commands', 'volunteers', 'stats', 'sponsors', 'meetings', 'attendance', 'challenge', 'notify', 'feedback', 'members', 'settings'].forEach(t => {
+            ['commands', 'volunteers', 'stats', 'sponsors', 'cash', 'meetings', 'attendance', 'challenge', 'notify', 'feedback', 'members', 'settings'].forEach(t => {
                 document.getElementById('tab-' + t).classList.toggle('active', tab === t);
                 document.getElementById('sec-' + t).classList.toggle('hidden', tab !== t);
             });
 
-            const isManageTab = ['stats', 'sponsors', 'meetings', 'attendance', 'challenge', 'notify', 'feedback', 'members', 'settings'].includes(tab);
+            const isManageTab = ['stats', 'sponsors', 'cash', 'meetings', 'attendance', 'challenge', 'notify', 'feedback', 'members', 'settings'].includes(tab);
             document.getElementById('appControls').classList.toggle('hidden', isManageTab);
             if (isManageTab) {
-                const titles = { stats: 'Статистика', sponsors: 'Проекты и спонсоры', meetings: 'Собрания', attendance: 'Посещаемость', challenge: 'Челлендж', notify: 'Уведомления', feedback: 'Жалобы и идеи', members: 'Волонтёры', settings: 'Настройки сайта' };
+                const titles = { stats: 'Статистика', sponsors: 'Проекты и спонсоры', cash: 'Касса проектов', meetings: 'Собрания', attendance: 'Посещаемость', challenge: 'Челлендж', notify: 'Уведомления', feedback: 'Жалобы и идеи', members: 'Волонтёры', settings: 'Настройки сайта' };
                 document.getElementById('pageTitle').innerText = titles[tab];
                 if (tab === 'stats') loadStats();
                 else if (tab === 'sponsors') loadSponsorBase();
+                else if (tab === 'cash') loadCash();
                 else if (tab === 'meetings') loadMeetings();
                 else if (tab === 'attendance') loadAttendance();
                 else if (tab === 'challenge') loadChallenges();
