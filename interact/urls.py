@@ -82,7 +82,7 @@ urlpatterns = [
     path('', include('sponsors.urls')),        # Мини-команды и база спонсоров
     path('', include('teamtasks.urls')),       # Доска задач мини-команд
     path('', include('cash.urls')),            # Касса проектов
-    path('', include('photos.urls')),          # Фотоархив проектов
+    path('', include('photos.urls')),          # Фото клуба
     path('', include('leaving.urls')),         # Анкеты ухода
     path('', include('stats.urls')),           # Статистика и итоги года
 

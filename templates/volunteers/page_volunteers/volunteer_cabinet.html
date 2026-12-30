@@ -378,7 +378,7 @@
                         <div class="w-10 h-10 rounded-xl bg-input border border-soft flex items-center justify-center transition-colors">
                             <i class="fas fa-images"></i>
                         </div>
-                        <span id="t-navPhotos">Фотоархив</span>
+                        <span id="t-navPhotos">Фото клуба</span>
                     </button>
                     <button onclick="switchTab('feedback')" id="nav-feedback" class="nav-item flex items-center gap-4 w-full p-4 rounded-2xl font-bold text-[16px] text-muted transition-all">
                         <div class="w-10 h-10 rounded-xl bg-input border border-soft flex items-center justify-center transition-colors">
@@ -540,7 +540,7 @@
             </div>
 
             <div id="tab-photos" class="w-full max-w-6xl hidden animate-fade-in">
-                <h2 class="text-3xl font-black text-main tracking-tight mb-6 pl-2" id="t-photosTitle">Фотоархив</h2>
+                <h2 class="text-3xl font-black text-main tracking-tight mb-6 pl-2" id="t-photosTitle">Фото клуба</h2>
                 <div data-photos></div>
             </div>
 
@@ -940,7 +940,7 @@
             ['t-navNotifications', 't-notificationsTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Notifications' : 'Уведомления'; });
             document.querySelector('[data-notifications]').dataset.notifications = lang;
             if (window.renderNotifications) renderNotifications();
-            ['t-navPhotos', 't-photosTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Photo archive' : 'Фотоархив'; });
+            ['t-navPhotos', 't-photosTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Club photos' : 'Фото клуба'; });
             ['t-navFeedback', 't-feedbackTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Complaints & ideas' : 'Жалобы и идеи'; });
             document.querySelector('[data-challenge]').dataset.challenge = lang;
             if (window.renderMotivation) renderMotivation();

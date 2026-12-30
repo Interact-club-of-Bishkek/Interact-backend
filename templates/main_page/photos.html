@@ -4,9 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Фото волонтёрских проектов в Бишкеке | Interact Club of Bishkek</title>
-    <meta name="description" content="Фотоархив Interact Club of Bishkek: альбомы благотворительных, спортивных и образовательных проектов, снятые волонтёрами клуба.">
-    <meta property="og:title" content="Фотоархив проектов Interact Club of Bishkek">
+    <title>Фото волонтёров Бишкека | Interact Club of Bishkek</title>
+    <meta name="description" content="Как живёт Interact Club of Bishkek: фото с благотворительных, спортивных и образовательных встреч, снятые самими волонтёрами.">
+    <meta property="og:title" content="Фото волонтёров Interact Club of Bishkek">
     {% include "main_page/_seo.html" %}
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-7Z6NZE9HKP"></script>
     <script>
@@ -46,6 +46,14 @@
         .hide-scroll::-webkit-scrollbar { display: none; }
         .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
 
+        /* Каждое седьмое фото крупное, остальные встают вокруг него без пустых мест */
+        .photo-wall { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-flow: dense; gap: 8px; }
+        .photo-wall a { aspect-ratio: 1; overflow: hidden; border-radius: 14px; background: #121212; }
+        .photo-wall a:nth-child(7n + 1) { grid-column: span 2; grid-row: span 2; }
+        .photo-wall img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s; }
+        .photo-wall a:hover img { transform: scale(1.05); }
+        @media (min-width: 768px) { .photo-wall { grid-template-columns: repeat(4, 1fr); gap: 12px; } }
+
         body { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
@@ -55,21 +63,13 @@
 
     <main class="flex-grow pt-[72px] md:pt-[88px]">
         <section class="container mx-auto px-4 md:px-6 py-12 md:py-20">
-            <h1 class="text-4xl md:text-6xl font-header font-bold uppercase mb-4">Фотоархив <span class="text-light-blue">проектов</span></h1>
-            <p class="max-w-2xl text-gray-300 text-sm md:text-lg leading-relaxed mb-10 md:mb-14">Как проходили наши проекты: фото снимают сами волонтёры клуба.</p>
+            <h1 class="text-4xl md:text-6xl font-header font-bold uppercase mb-4">Как мы <span class="text-light-blue">живём</span></h1>
+            <p class="max-w-2xl text-gray-300 text-sm md:text-lg leading-relaxed mb-8 md:mb-12">Фото снимают сами волонтёры клуба.</p>
 
-            {% if albums %}
-            <div data-reveal-each class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 md:gap-8">
-                {% for album in albums %}
-                <a href="{% url 'project-details-html' slug=album.project.slug %}#photos" class="group block bg-card-dark rounded-2xl overflow-hidden border border-white/5 hover:border-royal-blue/50 transition-colors">
-                    <div class="aspect-[4/3] overflow-hidden">
-                        <img src="{{ album.cover.thumb.url }}" loading="lazy" alt="{{ album.project.name }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-700">
-                    </div>
-                    <div class="p-5">
-                        <h2 class="text-2xl font-header font-bold leading-tight mb-1 group-hover:text-light-blue transition">{{ album.project.name }}</h2>
-                        <p class="text-sm text-gray-400">{% if album.project.time_start %}{{ album.project.time_start|date:"j E Y" }} · {% endif %}{{ album.count }} фото</p>
-                    </div>
-                </a>
+            {% if photos %}
+            <div data-reveal-each class="photo-wall">
+                {% for photo in photos %}
+                <a href="{{ photo.image.url }}" data-album-photo><img src="{{ photo.thumb.url }}" loading="lazy" alt="Фото волонтёров Interact Club of Bishkek, {{ forloop.counter }}"></a>
                 {% endfor %}
             </div>
             {% else %}
@@ -79,6 +79,7 @@
     </main>
 
     {% include "main_page/_footer.html" %}
+    {% if photos %}{% include "main_page/_album_viewer.html" %}{% endif %}
 
 {% include "_newyear.html" %}
 </body>

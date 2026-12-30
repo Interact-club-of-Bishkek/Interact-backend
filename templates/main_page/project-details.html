@@ -121,19 +121,6 @@
                         </p>
                     </div>
 
-                    {% if photos %}
-                    <section id="photos" class="mt-12 scroll-mt-24">
-                        <h2 class="text-2xl md:text-3xl font-header font-bold mb-6 text-white uppercase tracking-wide">Фото проекта</h2>
-                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 md:gap-3">
-                            {% for photo in photos %}
-                            <a href="{{ photo.image.url }}" data-album-photo class="block aspect-square rounded-xl overflow-hidden bg-card-dark">
-                                <img src="{{ photo.thumb.url }}" loading="lazy" alt="{{ project.name }}, фото {{ forloop.counter }}" class="w-full h-full object-cover hover:scale-105 transition duration-500">
-                            </a>
-                            {% endfor %}
-                        </div>
-                    </section>
-                    {% endif %}
-
                     <div class="mt-12 p-6 md:p-8 bg-card-dark rounded-2xl border border-white/5 flex items-start gap-5 hover:border-royal-blue/30 transition-colors">
                         <div class="w-12 h-12 rounded-full bg-royal-blue/20 flex items-center justify-center flex-shrink-0 text-royal-blue">
                             <i class="fas fa-map-marker-alt text-xl"></i>
@@ -238,7 +225,6 @@
     </main>
 
     {% include "main_page/_footer.html" %}
-    {% if photos %}{% include "main_page/_album_viewer.html" %}{% endif %}
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
