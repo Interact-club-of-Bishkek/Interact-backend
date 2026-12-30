@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from projects.models import Project
+from teamtasks.services import board
 from users.models import SponsorTask
 
 from .claims import task_data
@@ -73,6 +74,7 @@ def team_data(team, access, today):
                                   can_check=fill or s.assigned_volunteer_id == user_id and s.status not in FINAL,
                                   mine=s.assigned_volunteer_id == user_id)
                      for s in sorted(team.sponsors.all(), key=lambda s: (s.created_at, s.pk))],
+        "tasks": board(team, access),
         "report": report(team, today),
     }
 
