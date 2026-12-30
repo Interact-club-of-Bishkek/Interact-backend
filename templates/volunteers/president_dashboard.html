@@ -84,7 +84,7 @@
                 <i class="fas fa-wallet w-5"></i> Касса
             </button>
             <button onclick="switchTab('photos')" id="tab-photos" class="side-btn">
-                <i class="fas fa-images w-5"></i> Фотоархив <span data-photos-count hidden></span>
+                <i class="fas fa-images w-5"></i> Фото клуба <span data-photos-count hidden></span>
             </button>
             <button onclick="switchTab('meetings')" id="tab-meetings" class="side-btn">
                 <i class="fas fa-calendar-check w-5"></i> Собрания
@@ -197,7 +197,7 @@
             <div data-cash></div>
         </section>
 
-        <!-- Фотоархив проектов -->
+        <!-- Фото клуба -->
         <section id="sec-photos" class="pb-20 hidden">
             <div data-photos="manage"></div>
         </section>
@@ -875,7 +875,7 @@
             const isManageTab = ['stats', 'sponsors', 'cash', 'photos', 'meetings', 'attendance', 'challenge', 'notify', 'feedback', 'leaving', 'members', 'settings'].includes(tab);
             document.getElementById('appControls').classList.toggle('hidden', isManageTab);
             if (isManageTab) {
-                const titles = { stats: 'Статистика', sponsors: 'Проекты и спонсоры', cash: 'Касса проектов', photos: 'Фотоархив', meetings: 'Собрания', attendance: 'Посещаемость', challenge: 'Челлендж', notify: 'Уведомления', feedback: 'Жалобы и идеи', leaving: 'Уход из клуба', members: 'Волонтёры', settings: 'Настройки сайта' };
+                const titles = { stats: 'Статистика', sponsors: 'Проекты и спонсоры', cash: 'Касса проектов', photos: 'Фото клуба', meetings: 'Собрания', attendance: 'Посещаемость', challenge: 'Челлендж', notify: 'Уведомления', feedback: 'Жалобы и идеи', leaving: 'Уход из клуба', members: 'Волонтёры', settings: 'Настройки сайта' };
                 document.getElementById('pageTitle').innerText = titles[tab];
                 if (tab === 'stats') loadStats();
                 else if (tab === 'sponsors') loadSponsorBase();

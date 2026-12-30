@@ -1,7 +1,6 @@
 import json
 
 from django.conf import settings
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import strip_tags
 from django.utils.safestring import mark_safe
@@ -14,11 +13,11 @@ from rest_framework.permissions import AllowAny
 from interact.permissions import IsManagementOrBot
 from rest_framework.views import APIView
 from rest_framework import generics
-from photos.models import ProjectPhoto
+from photos.models import ClubPhoto
 from .models import FAQ, HeroSlide, Partner, Project, TeamMember, YearResult
 from .serializers import FAQSerializer, HeroSlideSerializer, PartnerSerializer, ProjectSerializer, TeamMemberSerializer, YearResultSerializer
 
-HERO_PHOTOS = 10  # сколько фото из альбомов показываем на главной
+HERO_PHOTOS = 10  # сколько фото волонтёров показываем на главной
 
 # --- Вспомогательная функция для архивации ---
 def archive_expired_projects():
@@ -91,8 +90,7 @@ def project_details_page(request, slug):
         project = None
         
     # Для несуществующего проекта нужен код 404, иначе поисковик добавит пустую страницу в индекс
-    context = {'project': project, 'event_json': project_event_json(project) if project else '',
-               'photos': project.photos.public() if project else []}
+    context = {'project': project, 'event_json': project_event_json(project) if project else ''}
     return render(request, 'main_page/project-details.html', context, status=200 if project else 404)
 
 
@@ -168,13 +166,9 @@ class HeroSlideListView(ListAPIView):
 
     def list(self, request, *args, **kwargs):
         """Сначала слайды из админки, за ними свежие одобренные фото волонтёров."""
-        photos = ProjectPhoto.objects.public().select_related('project')[:HERO_PHOTOS]
+        photos = ClubPhoto.objects.public()[:HERO_PHOTOS]
         return Response(self.get_serializer(self.get_queryset(), many=True).data + [
-            {
-                'image': request.build_absolute_uri(photo.image.url),
-                'project_name': photo.project.name,
-                'project_url': reverse('project-details-html', kwargs={'slug': photo.project.slug}) + '#photos',
-            } for photo in photos])
+            {'image': request.build_absolute_uri(photo.image.url)} for photo in photos])
     
 class TeamMemberListView(ListAPIView):
     queryset = TeamMember.objects.filter(is_active=True)

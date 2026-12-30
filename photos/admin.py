@@ -1,17 +1,17 @@
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import ProjectPhoto
+from .models import ClubPhoto
 
 
-@admin.register(ProjectPhoto)
-class ProjectPhotoAdmin(admin.ModelAdmin):
+@admin.register(ClubPhoto)
+class ClubPhotoAdmin(admin.ModelAdmin):
     """Просмотр и удаление. Одобряет фото президент в своей панели."""
 
-    list_display = ("preview", "project", "author", "created_at", "approved_at")
-    list_filter = (("approved_at", admin.EmptyFieldListFilter), "project")
-    list_select_related = ("project", "author")
-    fields = ("preview", "project", "author", "created_at", "approved_at")
+    list_display = ("preview", "author", "created_at", "approved_at")
+    list_filter = (("approved_at", admin.EmptyFieldListFilter),)
+    list_select_related = ("author",)
+    fields = ("preview", "author", "created_at", "approved_at")
 
     @admin.display(description="Фото")
     def preview(self, photo):

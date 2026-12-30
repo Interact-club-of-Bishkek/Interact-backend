@@ -1,10 +1,10 @@
 from django.urls import include, path
 from rest_framework.routers import SimpleRouter
 
-from .views import ProjectPhotoViewSet, photos_page
+from .views import ClubPhotoViewSet, photos_page
 
 router = SimpleRouter()
-router.register(r"photos", ProjectPhotoViewSet, basename="photo")
+router.register(r"photos", ClubPhotoViewSet, basename="photo")
 
 urlpatterns = [
     path("photos/", photos_page, name="photos-html"),

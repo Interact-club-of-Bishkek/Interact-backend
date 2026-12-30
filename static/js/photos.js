@@ -1,7 +1,7 @@
-/* Фотоархив проектов.
+/* Фото клуба: одна общая галерея.
  *
  * <div data-photos></div>                 — волонтёр и куратор: отправить фото, увидеть свои и их статус
- * <div data-photos="manage"></div>        — президент: одобрить или отклонить присланное, вести альбомы
+ * <div data-photos="manage"></div>        — президент: одобрить или отклонить присланное, убрать лишнее с сайта
  * <span data-photos-count hidden></span>  — сколько фото ждёт одобрения
  *
  * loadPhotos() обновляет раздел при открытии вкладки.
@@ -15,8 +15,6 @@
 
     const manage = box.dataset.photos === 'manage';
     const API = '/api/photos/';
-    let projects = [];
-    let album = ''; // открытый альбом у президента
 
     function el(tag, className, ...children) {
         const node = document.createElement(tag);
@@ -74,7 +72,7 @@
     }
 
     function showPhoto(photo) {
-        const picture = Object.assign(el('img'), { src: photo.url, alt: `Фото проекта «${photo.project_name}»` });
+        const picture = Object.assign(el('img'), { src: photo.url, alt: 'Фото клуба' });
         const dialog = el('dialog', 'sb-viewer', picture, button('Закрыть', 'main'));
         dialog.setAttribute('aria-label', picture.alt);
         dialog.addEventListener('click', () => dialog.close());
@@ -87,7 +85,7 @@
         const picture = Object.assign(el('img'), { src: photo.thumb, alt: '', loading: 'lazy' });
         const open = button(picture, 'cover', () => showPhoto(photo));
         open.classList.add('ph-photo');
-        open.setAttribute('aria-label', `Открыть фото, ${photo.project_name}, ${dateText(photo.created_at)}`);
+        open.setAttribute('aria-label', `Открыть фото, ${dateText(photo.created_at)}`);
         return el('li', 'ph-tile', open, ...caption, el('div', 'ph-actions', ...actions));
     }
 
@@ -102,17 +100,14 @@
     const uploadError = live('sb-error', 'alert');
 
     function uploadForm() {
-        const project = el('select', 'sb-input', new Option('Выберите проект', ''), ...projects.map((p) => new Option(p.name, p.id)));
-        project.required = true;
         const files = Object.assign(el('input', 'sb-input'), { type: 'file', accept: 'image/*,.heic,.heif', multiple: true, required: true });
-        const submit = el('button', 'sb-btn sb-main', manage ? 'Добавить в альбом' : 'Отправить на одобрение');
+        const submit = el('button', 'sb-btn sb-main', manage ? 'Добавить на сайт' : 'Отправить на одобрение');
         submit.type = 'submit';
-        const field = (label, input) => el('label', 'sb-field', el('span', '', label), input);
         const form = el('form', 'sb-card',
             el('h3', 'sb-title', manage ? 'Добавить фото' : 'Отправить фото'),
             el('p', 'sb-muted', manage ? 'Ваши фото сразу появятся на сайте.'
-                : 'Президент посмотрит фото. Одобренные появятся в альбоме проекта и на главной странице сайта.'),
-            el('div', 'sb-grid', field('Проект', project), field('Фото, можно сразу несколько', files)),
+                : 'Президент посмотрит фото. Одобренные увидят все: на странице «Фото» и на главной.'),
+            el('label', 'sb-field', el('span', '', 'Фото, можно сразу несколько'), files),
             uploads, uploadError, el('div', 'sb-row ph-gap', submit));
 
         form.addEventListener('submit', (event) => {
@@ -125,7 +120,6 @@
                 for (const [index, file] of chosen.entries()) {
                     uploads.textContent = `Отправляем ${index + 1} из ${chosen.length}…`;
                     const body = new FormData();
-                    body.append('project', project.value);
                     body.append('image', file);
                     try {
                         await send('', { method: 'POST', body });
@@ -151,7 +145,6 @@
         const error = live('sb-error', 'alert');
         return el('div', 'sb-card', el('h3', 'sb-title', 'Мои фото'), error,
             photos.length ? el('ul', 'ph-grid', ...photos.map((photo) => tile(photo, [
-                el('b', '', photo.project_name),
                 el('span', `sb-pill ${photo.approved ? 'sb-agreed' : 'sb-review'}`, photo.approved ? 'На сайте' : 'На проверке'),
             ], removePhoto(photo, error)))) : el('p', 'sb-muted', 'Вы ещё не отправляли фото.'));
     }
@@ -164,29 +157,23 @@
         await loadLists();
     }
 
-    function pendingGroup(photos) {
+    function pendingCard(photos) {
+        if (!photos.length) return el('p', 'sb-card', 'Новых фото на одобрение нет.');
         const error = live('sb-error', 'alert');
         const all = button(`Одобрить все (${photos.length})`, 'main', (node) => run(node, error, () => review(photos, true)));
         return el('div', 'sb-card',
-            el('div', 'sb-head', el('div', '', el('h3', 'sb-title', photos[0].project_name)), photos.length > 1 ? all : null), error,
+            el('div', 'sb-head', el('div', '', el('h3', 'sb-title', 'Ждут одобрения')), photos.length > 1 ? all : null), error,
             el('ul', 'ph-grid', ...photos.map((photo) => tile(photo,
                 [el('span', 'sb-muted', [photo.author, dateText(photo.created_at)].filter(Boolean).join(' · '))],
                 button('Одобрить', 'main', (node) => run(node, error, () => review([photo], true))),
                 sureButton('Отклонить', error, () => review([photo], false))))));
     }
 
-    function albumCard(photos) {
+    function galleryCard(photos) {
         const error = live('sb-error', 'alert');
-        const filled = projects.filter((p) => p.count);
-        const select = el('select', 'sb-input', new Option('Выберите проект', ''),
-            ...filled.map((p) => new Option(`${p.name} (${p.count})`, p.id)));
-        select.value = album;
-        select.setAttribute('aria-label', 'Альбом проекта');
-        select.addEventListener('change', () => { album = select.value; run(select, error, loadLists); });
-        return el('div', 'sb-card', el('h3', 'sb-title', 'Альбомы на сайте'),
-            filled.length ? el('div', 'sb-controls', select) : el('p', 'sb-muted', 'Одобренных фото пока нет.'), error,
+        return el('div', 'sb-card', el('h3', 'sb-title', 'Сейчас на сайте'), error,
             photos.length ? el('ul', 'ph-grid', ...photos.map((photo) => tile(photo,
-                [el('span', 'sb-muted', photo.author)], removePhoto(photo, error)))) : null);
+                [el('span', 'sb-muted', photo.author)], removePhoto(photo, error)))) : el('p', 'sb-muted', 'Одобренных фото пока нет.'));
     }
 
     function showCount(count) {
@@ -201,21 +188,13 @@
             lists.replaceChildren(ownList(await send('')));
             return;
         }
-        const [fresh, pending] = await Promise.all([send('projects/'), send('?pending=1')]);
-        projects = fresh;
-        if (!projects.some((p) => String(p.id) === album && p.count)) album = '';
-        const photos = album ? await send(`?project=${album}`) : [];
-        const groups = new Map();
-        pending.forEach((photo) => groups.set(photo.project, [...(groups.get(photo.project) || []), photo]));
+        const [pending, approved] = await Promise.all([send('?pending=1'), send('?approved=1')]);
         showCount(pending.length);
-        lists.replaceChildren(
-            ...(groups.size ? [...groups.values()].map(pendingGroup) : [el('p', 'sb-card', 'Новых фото на одобрение нет.')]),
-            albumCard(photos));
+        lists.replaceChildren(pendingCard(pending), galleryCard(approved));
     }
 
     async function load() {
         try {
-            projects = await send('projects/');
             await loadLists();
             // Форму не пересоздаём, иначе пропали бы выбранные фото
             if (!lists.isConnected) box.replaceChildren(...(manage ? [lists, uploadForm()] : [uploadForm(), lists]));
