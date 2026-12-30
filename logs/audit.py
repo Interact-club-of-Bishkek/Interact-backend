@@ -25,14 +25,14 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 _local = threading.local()
 
-TRACKED_APPS = {"users", "commands", "directions", "projects", "teatre", "meetings", "challenges", "sponsors",
+TRACKED_APPS = {"users", "commands", "directions", "projects", "teatre", "meetings", "challenges", "sponsors", "teamtasks",
                 "applications_archive", "cash", "photos"}
 # Переписка с ИИ-чатом — не изменения данных, а поток сообщений
 EXCLUDED_MODELS = {"users.chatsession", "users.chatmessage",
                    # История отметок по спонсорам хранится сама, вердикт и так виден в журнале
                    "sponsors.sponsortracking", "sponsors.sponsorcheckin"}
 # Служебные поля, которые меняются сами и только засоряют журнал
-IGNORED_FIELDS = {"last_login", "reminded_on"}
+IGNORED_FIELDS = {"last_login", "reminded_on", "reminded_for"}
 # Значения не показываем, только факт изменения
 MASKED_FIELDS = {"password", "visible_password"}
 MASK = "••••••"
