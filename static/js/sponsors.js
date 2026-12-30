@@ -2,9 +2,10 @@
  *
  * <div data-sponsor-base></div>              — волонтёр, мини-куратор, базист: свои мини-команды
  * <div data-sponsor-base="manage"></div>     — куратор и президент: ещё проекты, отчёт и создание мини-команд
- * <div data-sponsor-tasks></div>             — свои спонсоры карточками на странице заданий. Пока они есть,
+ * <div data-sponsor-tasks></div>             — свои задачи и спонсоры карточками на странице заданий. Пока они есть,
  *                                              соседний #tasksEmptyState («Нет заданий») спрятан
  *
+ * Доска задач лежит отдельно, в team-board.js (подключается раньше).
  * Что можно делать, решает сервер (rights в ответе). Нужен auth.js.
  * Весь текст из базы вставляется через textContent.
  */
@@ -185,6 +186,14 @@
             return link;
         });
     }
+
+    const board = window.createTeamBoard({
+        el, button, iconButton, confirmButton, field, input, select, errorLine, run, request, replaceTeam, render, today,
+    });
+
+    // Уведомление о задаче ведёт на /cabinet/?tab=miniboard&board=<мини-команда>
+    const linkedTeam = Number(new URLSearchParams(location.search).get('board'));
+    if (linkedTeam) open.add(linkedTeam);
 
     // ---------- таблица спонсоров ----------
 
@@ -413,7 +422,7 @@
         const fact = (label, value) => el('div', '', el('dt', '', label), el('dd', '', value));
         const { report } = team;
         const remove = canManage && team.rights.manage ? removal(team.title, [
-            `Пропадут состав и база спонсоров (${report.total}). Вернуть их нельзя. Баллы волонтёров останутся.`,
+            `Пропадут состав, база спонсоров (${report.total}) и доска задач (${team.tasks.length}). Вернуть их нельзя. Баллы волонтёров останутся.`,
             team.project && `Проект «${team.project.name}» останется. Если он тоже не нужен, сначала удалите его во вкладке «Проекты».`,
         ], `teams/${team.id}/`, () => {
             data.teams = data.teams.filter((item) => item.id !== team.id);
@@ -426,7 +435,8 @@
                 fact('Проект', team.project ? `${team.project.name}${team.project.is_published ? '' : ' (не готов)'}` : 'Не указан'),
                 fact('Мини-куратор', leaders.join(', ') || 'Не назначен'),
                 fact('Дедлайн', team.deadline ? `Каждый день в ${team.deadline}` : 'Не поставлен'),
-                fact('Баллы', pointsLine(team))),
+                fact('Баллы', pointsLine(team)),
+                fact('Задачи', board.summary(team))),
             report.total ? verdictBar(report) : null,
             // В открытой базе те же числа стоят на кнопках фильтра
             report.total && !isOpen ? el('ul', 'sb-legend', STATUSES.map(([id, name]) => el('li', report[id] ? '' : 'sb-none',
@@ -435,20 +445,23 @@
         if (report.waiting_today) {
             card.append(el('p', 'sb-warn', `Сегодня ещё не отмечено: ${report.waiting_today}`));
         }
+        const overdue = board.overdueCount(team);
+        if (overdue) card.append(el('p', 'tb-late-line', `Просрочено задач: ${overdue}`));
         card.dataset.team = team.id;
         if (!isOpen) return card;
 
-        if (!panes.has(team.id)) panes.set(team.id, { tab: 'sponsors', filter: 'all', query: '', adding: false });
+        if (!panes.has(team.id)) panes.set(team.id, { tab: team.id === linkedTeam ? 'tasks' : 'sponsors', filter: 'all', query: '', adding: false });
         const pane = panes.get(team.id);
-        const sections = [['sponsors', 'Спонсоры'], ['members', `Состав ${team.members.length}`],
+        const sections = [['sponsors', 'Спонсоры'], ['tasks', `Задачи ${board.activeCount(team) || ''}`.trim()], ['members', `Состав ${team.members.length}`],
             ...(team.rights.lead ? [['settings', 'Настройки']] : [])];
         const content = {
             sponsors: () => sponsorsPane(team, pane),
+            tasks: () => board.pane(team, pane),
             members: () => [membersBlock(team)],
             settings: () => [rulesForm(team), team.rights.manage ? teamSettings(team) : null],
         };
         card.append(el('div', 'sb-sections', tabs(sections, pane.tab, (id) => { pane.tab = id; render(); }, `Разделы: ${team.title}`),
-            pane.tab === 'sponsors' ? sponsorTools(team, pane) : null),
+            { sponsors: sponsorTools, tasks: board.tools }[pane.tab]?.(team, pane)),
             el('div', 'sb-pane', content[pane.tab]()));
         return card;
     }
@@ -885,13 +898,15 @@
         renderTasks();
     }
 
-    /** Свои спонсоры без согласия и отказа: на странице заданий они выглядят как задания. */
+    /** Свои задачи с доски и спонсоры без вердикта: на странице заданий они выглядят как задания. */
     function renderTasks() {
         if (!taskBox) return;
         const mine = data.teams.flatMap((team) => team.sponsors.map((sponsor) => ({ team, sponsor })))
             .filter(({ sponsor }) => sponsor.mine && !FINAL.includes(sponsor.status))
             .sort((a, b) => b.sponsor.needs_checkin - a.sponsor.needs_checkin);
         taskBox.replaceChildren();
+        const tasks = board.myCards(data.teams);
+        if (tasks.length) taskBox.append(el('h3', 'sb-title', 'Мои задачи в мини-команде'), el('div', 'sb-tasks', tasks));
         if (!mine.length) return;
         taskBox.append(el('h3', 'sb-title', 'Мои спонсоры'), el('div', 'sb-tasks', mine.map(taskCard)));
     }
@@ -977,7 +992,7 @@
         .sb-input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid rgba(128,140,160,.5); border-radius: 12px; background: rgba(128,140,160,.12); color: inherit; font: inherit; font-size: 16px; }
         .sb-input option { color: #111; background: #fff; }
         .sb-tasks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: start; gap: 16px; margin-top: 16px; }
-        .sb-tasks .sb-card { margin: 0; } .sb-tasks p { margin: 6px 0 0; } .sb-tasks .sb-row { margin-top: 14px; } .sb-tasks a { color: inherit; text-decoration: underline; }
+        .sb-tasks + .sb-title { margin-top: 24px; } .sb-tasks .sb-card { margin: 0; } .sb-tasks p { margin: 6px 0 0; } .sb-tasks .sb-row { margin-top: 14px; } .sb-tasks a { color: inherit; text-decoration: underline; }
         [data-sponsor-tasks]:not(:empty) ~ #tasksEmptyState { display: none; }
         .sb-scroll { container-type: inline-size; margin-top: 16px; }
         .sb-table { width: 100%; border-collapse: collapse; font-size: 14px; overflow-wrap: break-word; }
