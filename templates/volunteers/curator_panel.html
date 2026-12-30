@@ -104,6 +104,7 @@
     {% include "volunteers/_feedback.html" %}
     {% include "volunteers/_sponsors.html" %}
     {% include "volunteers/_cash.html" %}
+    {% include "volunteers/_photos.html" %}
     {% include "volunteers/_attendance.html" %}
     {% include "volunteers/_year.html" %}
 </head>
@@ -128,6 +129,7 @@
 
             <button onclick="switchTab('miniteams')" id="side_miniteams" class="side-btn"><i class="fas fa-handshake w-6 text-center"></i> Мини-команды и спонсоры</button>
             <button onclick="switchTab('cash')" id="side_cash" class="side-btn hidden"><i class="fas fa-wallet w-6 text-center"></i> Касса проектов</button>
+            <button onclick="switchTab('photos')" id="side_photos" class="side-btn"><i class="fas fa-images w-6 text-center"></i> Фотоархив</button>
             <button onclick="switchTab('apps')" id="side_apps" class="side-btn"><i class="fas fa-rocket w-6 text-center"></i> Набор в команды</button>
             <button onclick="switchTab('meetings')" id="side_meetings" class="side-btn"><i class="fas fa-calendar-check w-6 text-center"></i> Собрания</button>
             <button onclick="switchTab('attendance')" id="side_attendance" class="side-btn"><i class="fas fa-user-check w-6 text-center"></i> Посещаемость</button>
@@ -217,6 +219,10 @@
 
         <div id="secCash" class="hidden section-view">
             <div data-cash="own"></div>
+        </div>
+
+        <div id="secPhotos" class="hidden section-view">
+            <div data-photos></div>
         </div>
 
         <div id="secVols" class="hidden section-view">
@@ -412,6 +418,7 @@
             vols: 'Волонтеры',
             miniteams: 'Мини-команды и спонсоры',
             cash: 'Касса проектов',
+            photos: 'Фотоархив',
             apps: 'Набор в команды',
             meetings: 'Собрания',
             attendance: 'Посещаемость',
@@ -421,6 +428,7 @@
         document.getElementById('pageTitle').innerText = titles[tab];
         if (tab === 'miniteams') loadSponsorBase();
         if (tab === 'cash') loadCash();
+        if (tab === 'photos') loadPhotos();
         if (tab === 'meetings') loadMeetings();
         if (tab === 'attendance') loadAttendance();
         if (tab === 'feedback') loadFeedback();

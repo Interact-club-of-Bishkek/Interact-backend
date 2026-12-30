@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 _local = threading.local()
 
 TRACKED_APPS = {"users", "commands", "directions", "projects", "teatre", "meetings", "challenges", "sponsors", "teamtasks",
-                "applications_archive", "cash"}
+                "applications_archive", "cash", "photos"}
 # Переписка с ИИ-чатом — не изменения данных, а поток сообщений
 EXCLUDED_MODELS = {"users.chatsession", "users.chatmessage",
                    # История отметок по спонсорам хранится сама, вердикт и так виден в журнале

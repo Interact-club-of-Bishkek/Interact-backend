@@ -19,7 +19,7 @@ THEME_COLOR = "#050505"
 _VERSIONED_FILES = (
     "static/js/auth.js", "static/js/meetings.js", "static/js/notifications.js", "static/js/stats.js",
     "static/js/feedback.js", "static/js/team-board.js", "static/js/sponsors.js", "static/js/motivation.js", "static/js/attendance.js",
-    "static/js/cash.js", "static/js/leaving.js", "static/js/year.js", "static/js/pwa.js", "static/js/push.js",
+    "static/js/cash.js", "static/js/photos.js", "static/js/leaving.js", "static/js/year.js", "static/js/pwa.js", "static/js/push.js",
     "templates/pwa/sw.js", "templates/pwa/offline.html",
 )
 PWA_VERSION = hashlib.sha256(

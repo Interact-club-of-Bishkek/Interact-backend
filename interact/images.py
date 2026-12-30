@@ -11,7 +11,7 @@ register_heif_opener()  # фото с iPhone (HEIC), браузеры их не 
 PHOTO_MAX_SIDE = 2000
 
 
-def to_jpeg(upload):
+def to_jpeg(upload, max_side=PHOTO_MAX_SIDE):
     """Любое фото, включая HEIC, превращаем в обычный JPEG: ровный, без геометки, разумного размера.
 
     ValueError, если это не фото.
@@ -20,10 +20,10 @@ def to_jpeg(upload):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)
             image = Image.open(upload)
-            image.draft("RGB", (PHOTO_MAX_SIDE, PHOTO_MAX_SIDE))  # большой JPEG сразу читаем уменьшенным
+            image.draft("RGB", (max_side, max_side))  # большой JPEG сразу читаем уменьшенным
             profile = image.info.get("icc_profile")
             image = ImageOps.exif_transpose(image)
-            image.thumbnail((PHOTO_MAX_SIDE, PHOTO_MAX_SIDE))
+            image.thumbnail((max_side, max_side))
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
         raise ValueError("Не получилось открыть фото") from error
 

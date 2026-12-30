@@ -23,6 +23,7 @@
         <nav class="hidden lg:flex items-center gap-5 xl:gap-8">
             <a href="{% url 'about-html' %}" class="text-base font-medium {% if page == 'about-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">О нас{% if page == 'about-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
             <a href="{% url 'projects-list-html' %}" class="text-base font-medium {% if page == 'projects-list-html' or page == 'project-details-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">Проекты{% if page == 'projects-list-html' or page == 'project-details-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
+            <a href="{% url 'photos-html' %}" class="text-base font-medium {% if page == 'photos-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">Фото{% if page == 'photos-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
             <a href="{% url 'sponsorship-html' %}" class="text-base font-medium {% if page == 'sponsorship-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">Спонсорство{% if page == 'sponsorship-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
             <a href="{% url 'volunteer-html' %}" class="text-base font-medium {% if page == 'volunteer-html' %}relative text-light-blue{% else %}hover:text-light-blue transition{% endif %}">Волонтёрство{% if page == 'volunteer-html' %}<span class="nav-underline absolute left-0 -bottom-1 h-px w-full bg-light-blue"></span>{% endif %}</a>
         </nav>
@@ -46,6 +47,7 @@
         <div class="flex flex-col gap-6 p-6">
             <a href="{% url 'about-html' %}" class="text-3xl font-header font-bold {% if page == 'about-html' %}text-light-blue {% endif %}border-b border-white/10 pb-4">О нас</a>
             <a href="{% url 'projects-list-html' %}" class="text-3xl font-header font-bold {% if page == 'projects-list-html' or page == 'project-details-html' %}text-light-blue {% endif %}border-b border-white/10 pb-4">Проекты</a>
+            <a href="{% url 'photos-html' %}" class="text-3xl font-header font-bold {% if page == 'photos-html' %}text-light-blue {% endif %}border-b border-white/10 pb-4">Фото</a>
             <a href="{% url 'sponsorship-html' %}" class="text-3xl font-header font-bold {% if page == 'sponsorship-html' %}text-light-blue {% endif %}border-b border-white/10 pb-4">Спонсорство</a>
             <a href="{% url 'volunteer-html' %}" class="text-3xl font-header font-bold {% if page == 'volunteer-html' %}text-light-blue {% endif %}border-b border-white/10 pb-4">Волонтёрство</a>
             <a href="{% url 'donate-html' %}" class="text-3xl font-header text-royal-blue font-bold pt-2">Хочу помочь</a>
