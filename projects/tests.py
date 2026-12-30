@@ -146,6 +146,16 @@ class SearchEngineTests(TestCase):
         data = json.loads(raw)
         self.assertEqual((data["@type"], data["name"], data["offers"]["price"]), ("Event", "Турнир", 450))
         self.assertTrue(data["image"].startswith("https://interact-club.kg/"))
+        # Поля, о которых напоминает Google Search Console
+        self.assertEqual(data["eventStatus"], "https://schema.org/EventScheduled")
+        self.assertTrue(data["performer"]["name"])
+        self.assertEqual(data["offers"]["availability"], "https://schema.org/SoldOut")
+        self.assertLessEqual(data["offers"]["validFrom"], data["startDate"])
+
+    def test_upcoming_project_is_open_for_booking(self):
+        future = timezone.now() + timezone.timedelta(days=3)
+        self.make_project(time_start=future, time_end=future)
+        self.assertContains(self.client.get("/projects/turnir/"), "https://schema.org/InStock")
 
 
 class SharedHeaderFooterTests(TestCase):

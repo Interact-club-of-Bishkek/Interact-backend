@@ -38,6 +38,9 @@ class RecentProjectListView(ListAPIView):
 
 def project_event_json(project):
     """Разметка schema.org Event: дата, место и цена проекта для поисковиков."""
+    # Запись открыта с публикации проекта. Старые проекты могли занести в базу уже после начала.
+    on_sale = min(project.published_at or project.created_at, project.time_start)
+    finished = project.time_end < timezone.now()
     data = {
         "@context": "https://schema.org",
         "@type": "Event",
@@ -46,6 +49,8 @@ def project_event_json(project):
         "url": f"{settings.SITE_URL}/projects/{project.slug}/",
         "startDate": timezone.localtime(project.time_start).isoformat(),
         "endDate": timezone.localtime(project.time_end).isoformat(),
+        "eventStatus": "https://schema.org/EventScheduled",
+        "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
         "location": {
             "@type": "Place",
             "name": project.address,
@@ -57,10 +62,13 @@ def project_event_json(project):
             },
         },
         "organizer": {"@type": "NGO", "name": "Interact Club of Bishkek", "url": f"{settings.SITE_URL}/"},
+        "performer": {"@type": "PerformingGroup", "name": "Interact Club of Bishkek"},
         "offers": {
             "@type": "Offer",
             "price": project.price,
             "priceCurrency": "KGS",
+            "availability": f"https://schema.org/{'SoldOut' if finished else 'InStock'}",
+            "validFrom": timezone.localtime(on_sale).isoformat(),
             "url": f"{settings.SITE_URL}/projects/{project.slug}/",
         },
     }
