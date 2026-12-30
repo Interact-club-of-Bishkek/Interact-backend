@@ -83,7 +83,7 @@ class SearchEngineTests(TestCase):
 
     def test_public_pages_have_one_canonical_on_main_domain(self):
         self.make_project()
-        for url in ("/", "/about/", "/donate/", "/volunteer/", "/sponsorship/", "/projects/",
+        for url in ("/", "/about/", "/donate/", "/volunteer/", "/sponsorship/", "/projects/", "/photos/",
                     "/projects/turnir/", "/privacy-policy/", "/terms-of-use/"):
             with self.subTest(url=url):
                 body = self.client.get(url, HTTP_HOST="volunteer.interact-club.kg").content.decode()

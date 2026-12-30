@@ -192,6 +192,7 @@
     {% include "volunteers/_feedback.html" %}
     {% include "volunteers/_motivation.html" %}
     {% include "volunteers/_sponsors.html" %}
+    {% include "volunteers/_photos.html" %}
     {% include "volunteers/_year.html" %}
 </head>
 <body class="flex flex-col min-h-screen bg-base">
@@ -371,6 +372,12 @@
                         </div>
                         <span id="t-navStats">Статистика</span>
                     </button>
+                    <button onclick="switchTab('photos')" id="nav-photos" class="nav-item flex items-center gap-4 w-full p-4 rounded-2xl font-bold text-[16px] text-muted transition-all">
+                        <div class="w-10 h-10 rounded-xl bg-input border border-soft flex items-center justify-center transition-colors">
+                            <i class="fas fa-images"></i>
+                        </div>
+                        <span id="t-navPhotos">Фотоархив</span>
+                    </button>
                     <button onclick="switchTab('feedback')" id="nav-feedback" class="nav-item flex items-center gap-4 w-full p-4 rounded-2xl font-bold text-[16px] text-muted transition-all">
                         <div class="w-10 h-10 rounded-xl bg-input border border-soft flex items-center justify-center transition-colors">
                             <i class="fas fa-comment-dots"></i>
@@ -530,6 +537,11 @@
                 </div>
             </div>
 
+            <div id="tab-photos" class="w-full max-w-6xl hidden animate-fade-in">
+                <h2 class="text-3xl font-black text-main tracking-tight mb-6 pl-2" id="t-photosTitle">Фотоархив</h2>
+                <div data-photos></div>
+            </div>
+
             <div id="tab-feedback" class="w-full max-w-6xl hidden animate-fade-in">
                 <h2 class="text-3xl font-black text-main tracking-tight mb-6 pl-2" id="t-feedbackTitle">Жалобы и идеи</h2>
                 <div data-feedback></div>
@@ -637,6 +649,7 @@
             document.getElementById('tab-notifications').classList.add('hidden');
             document.getElementById('tab-feedback').classList.add('hidden');
             document.getElementById('tab-miniboard').classList.add('hidden');
+            document.getElementById('tab-photos').classList.add('hidden');
             document.getElementById('tab-' + tabId).classList.remove('hidden');
 
             document.querySelectorAll('.nav-item').forEach(el => {
@@ -659,6 +672,7 @@
             }
 
             if (tabId === 'feedback') loadFeedback();
+            if (tabId === 'photos') loadPhotos();
             if (tabId === 'miniboard') loadSponsorBase();
             if (tabId === 'notifications') openNotifications();
             if(window.innerWidth < 1024) toggleMobileMenu(true);
@@ -924,6 +938,7 @@
             ['t-navNotifications', 't-notificationsTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Notifications' : 'Уведомления'; });
             document.querySelector('[data-notifications]').dataset.notifications = lang;
             if (window.renderNotifications) renderNotifications();
+            ['t-navPhotos', 't-photosTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Photo archive' : 'Фотоархив'; });
             ['t-navFeedback', 't-feedbackTitle'].forEach(id => { document.getElementById(id).innerText = lang === 'en' ? 'Complaints & ideas' : 'Жалобы и идеи'; });
             document.querySelector('[data-challenge]').dataset.challenge = lang;
             if (window.renderMotivation) renderMotivation();

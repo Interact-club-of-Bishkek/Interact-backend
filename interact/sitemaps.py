@@ -22,7 +22,8 @@ class StaticViewSitemap(SiteSitemap):
             'donate-html', 
             'volunteer-html', 
             'sponsorship-html', 
-            'projects-list-html'
+            'projects-list-html',
+            'photos-html',
         ]
 
     def location(self, item):
