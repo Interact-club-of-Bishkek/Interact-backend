@@ -89,6 +89,7 @@ INSTALLED_APPS = [
     'sponsors',
     'applications_archive',
     'cash',
+    'leaving',
 ]
 
 SITE_ID = 1

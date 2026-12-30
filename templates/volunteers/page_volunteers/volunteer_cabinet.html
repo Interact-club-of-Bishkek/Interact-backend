@@ -190,6 +190,7 @@
     {% include "volunteers/_meetings.html" %}
     {% include "volunteers/_notifications.html" %}
     {% include "volunteers/_feedback.html" %}
+    {% include "volunteers/_leaving.html" %}
     {% include "volunteers/_motivation.html" %}
     {% include "volunteers/_sponsors.html" %}
     {% include "volunteers/_year.html" %}
@@ -245,7 +246,7 @@
     <div id="toast-container"></div>
 
     <div id="profileModal" class="modal-overlay px-4">
-        <div class="modal-content p-8 relative overflow-hidden">
+        <div class="modal-content p-8 relative overflow-x-hidden overflow-y-auto" style="max-height: calc(100dvh - 32px)">
             <div class="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-primary to-blue-500"></div>
             <div class="flex justify-between items-center mb-8 pt-2">
                 <h3 class="font-black text-main text-2xl uppercase tracking-wider" id="t-editProfile">Настройки</h3>
@@ -267,6 +268,7 @@
                         </button>
                     </div>
                     <button onclick="logout()" class="btn-danger-soft w-full flex justify-center items-center gap-2"><i class="fas fa-sign-out-alt"></i> <span id="t-logout">Выйти</span></button>
+                    <div data-leaving hidden></div>
                 </div>
             </div>
         </div>
@@ -929,6 +931,8 @@
             if (window.renderMotivation) renderMotivation();
             document.querySelector('[data-feedback]').dataset.feedback = lang;
             if (window.renderFeedback) renderFeedback();
+            document.querySelector('[data-leaving]').dataset.leaving = lang;
+            if (window.renderLeaving) renderLeaving();
             document.querySelector('[data-snow-toggle]').dataset.snowToggle = lang;
             document.querySelector('[data-year-open]').dataset.yearOpen = lang;
             if (window.renderYear) renderYear();
@@ -1170,6 +1174,7 @@
                 document.getElementById('profPhoto').value = ""; 
             }
             document.getElementById('profileModal').classList.add('open');
+            loadLeaving();
         }
         
         function closeProfileModal() { document.getElementById('profileModal').classList.remove('open'); }
