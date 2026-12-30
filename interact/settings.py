@@ -90,6 +90,7 @@ INSTALLED_APPS = [
     'teamtasks',
     'applications_archive',
     'cash',
+    'leaving',
 ]
 
 SITE_ID = 1
