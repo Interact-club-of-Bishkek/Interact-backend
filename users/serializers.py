@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
-from .recruitment import answer_rows, applicant_name, file_label
+from .recruitment import answer_rows, applicant_name, file_label, school_and_birth_year
 from .models import Attendance, Volunteer, ActivityTask, ActivitySubmission, Recruitment, RecruitmentQuestion, RecruitmentApplication, RecruitmentAttachment
 from directions.models import VolunteerDirection
 from interact.permissions import is_management
@@ -278,6 +278,13 @@ class RecruitmentApplicationSerializer(serializers.ModelSerializer):
             'recruitment_title', 'recruitment_slug', 
             'applicant_name', 'formatted_answers', 'files'
         ]
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        school, birth_year = school_and_birth_year(obj)
+        data['school'] = school._asdict() if school else None
+        data['birth_year'] = birth_year
+        return data
 
     def get_applicant_name(self, obj):
         return applicant_name(obj)

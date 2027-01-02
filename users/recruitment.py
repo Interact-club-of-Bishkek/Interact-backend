@@ -14,6 +14,7 @@ from django.utils import timezone
 from interact.images import to_jpeg
 
 from .models import Recruitment, RecruitmentApplication, RecruitmentAttachment
+from .schools import parse_birth_year, parse_school
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".webm", ".3gp", ".mkv", ".avi"}
 LABEL_MAX = RecruitmentAttachment._meta.get_field("label").max_length
@@ -21,6 +22,8 @@ LABEL_MAX = RecruitmentAttachment._meta.get_field("label").max_length
 NAME_WORDS = (("имя", "фио", "name", "фамилия", "зовут"),)
 # «Номер» и «контакт» бывают и не про телефон, поэтому смотрим на них во вторую очередь
 PHONE_WORDS = (("телефон", "phone", "whatsapp"), ("номер", "контакт"))
+SCHOOL_WORDS = ("место учебы", "школ", "учеб", "учит", "университет")
+BIRTH_WORDS = ("рожд", "birth")
 NOT_SET = "Не указано"
 
 
@@ -157,6 +160,21 @@ def name_and_phone(application):
     name = find(NAME_WORDS) or (texts[0] if texts else "")
     phone = find(PHONE_WORDS) or (texts[1] if len(texts) > 1 else "")
     return name or NOT_SET, phone or NOT_SET
+
+
+def school_and_birth_year(application):
+    """Место учёбы и год рождения по текстам вопросов. Чего не поняли — None."""
+    rows = [(label.lower().replace("ё", "е"), value) for _, label, value in answer_rows(application)
+            if isinstance(value, (str, int)) and str(value).strip()]
+
+    def first(words, parse):
+        for word in words:
+            for label, value in rows:
+                if word in label and (found := parse(value)):
+                    return found
+        return None
+
+    return first(SCHOOL_WORDS, parse_school), first(BIRTH_WORDS, parse_birth_year)
 
 
 def applicant_name(application):
