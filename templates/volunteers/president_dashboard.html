@@ -145,6 +145,18 @@
                         <i class="fas fa-chevron-down absolute right-4 top-1/2 transform -translate-y-1/2 text-primary text-xs pointer-events-none"></i>
                     </div>
 
+                    <!-- Только одна школа или один год рождения -->
+                    <div id="pickWrap" class="hidden flex gap-3 w-full sm:w-auto flex-1 xl:max-w-md">
+                        <div class="relative flex-1 min-w-0 sm:min-w-[10rem]">
+                            <select id="schoolFilter" onchange="applyPick('school', this.value)" aria-label="Школа" class="w-full bg-black/40 border border-white/10 rounded-xl pl-4 pr-9 py-3 sm:py-2 text-xs font-bold text-white truncate focus:outline-none focus:border-primary appearance-none cursor-pointer"></select>
+                            <i class="fas fa-chevron-down absolute right-4 top-1/2 transform -translate-y-1/2 text-primary text-xs pointer-events-none"></i>
+                        </div>
+                        <div class="relative flex-1 min-w-0 sm:min-w-[10rem]">
+                            <select id="yearFilter" onchange="applyPick('year', this.value)" aria-label="Год рождения" class="w-full bg-black/40 border border-white/10 rounded-xl pl-4 pr-9 py-3 sm:py-2 text-xs font-bold text-white truncate focus:outline-none focus:border-primary appearance-none cursor-pointer"></select>
+                            <i class="fas fa-chevron-down absolute right-4 top-1/2 transform -translate-y-1/2 text-primary text-xs pointer-events-none"></i>
+                        </div>
+                    </div>
+
                     <!-- Порядок заявок набора -->
                     <div id="sortWrap" class="hidden relative w-full sm:w-auto flex-1 xl:w-48 sm:min-w-[11rem]">
                         <select id="sortSelect" onchange="applySort(this.value)" aria-label="Сортировка заявок" class="w-full bg-black/40 border border-white/10 rounded-xl pl-4 pr-10 py-3 sm:py-2 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-primary appearance-none cursor-pointer">
@@ -333,6 +345,7 @@
             filterValue: 'all',
             searchQuery: '',
             sortBy: 'new',
+            pick: { school: 'all', year: 'all' }, // выбранные школа и год, 'none' — не распознано
             commandsData: [],
             volunteersData: [],
             archive: { commands: null, volunteers: null }, // null — ещё не загружали
@@ -561,6 +574,46 @@
             renderViews();
         }
 
+        function applyPick(field, value) {
+            state.pick[field] = value;
+            renderViews();
+        }
+
+        function pickValue(app, field) {
+            return String((field === 'school' ? app.school && app.school.key : app.birth_year) || 'none');
+        }
+
+        function matchesPick(app, field) {
+            return state.pick[field] === 'all' || pickValue(app, field) === state.pick[field];
+        }
+
+        // В меню только то, что есть в открытой вкладке, с числом заявок. Второе меню учитывает выбор в первом
+        function updatePickMenu(field, apps) {
+            const school = field === 'school';
+            const options = new Map();
+            const add = (value, label) => {
+                if (!options.has(value)) options.set(value, { label, count: 0 });
+                return options.get(value);
+            };
+            const sorted = [...apps].sort(school
+                ? (a, b) => compareSchools(a.school, b.school)
+                : (a, b) => !a.birth_year - !b.birth_year || a.birth_year - b.birth_year);
+            sorted.forEach(a => {
+                const label = school ? (a.school ? a.school.name : 'Школа не распознана') : (a.birth_year || 'Год не распознан');
+                add(pickValue(a, field), label).count++;
+            });
+            // Выбранное не пропадает из меню, даже если таких заявок во вкладке нет
+            const select = document.getElementById(school ? 'schoolFilter' : 'yearFilter');
+            const current = state.pick[field];
+            if (current !== 'all' && !options.has(current)) {
+                const old = [...select.options].find(o => o.value === current);
+                add(current, old ? old.dataset.label : current);
+            }
+            select.innerHTML = `<option value="all">${school ? 'Все школы' : 'Все годы'}</option>`
+                + [...options].map(([value, o]) => `<option value="${esc(value)}" data-label="${esc(o.label)}">${esc(o.label)} (${o.count})</option>`).join('');
+            select.value = current;
+        }
+
         function applySort(value) {
             state.sortBy = value;
             renderViews();
@@ -659,13 +712,16 @@
 
         function renderVolunteers() {
             const container = document.getElementById('sec-volunteers');
-            const filtered = sortApps(currentApps().filter(a => {
+            const shown = currentApps().filter(a => {
                 const name = extractName(a).toLowerCase();
                 const statusMatch = matchesStatus(a);
                 const filterMatch = state.filterValue === 'all' || a.recruitment_slug === state.filterValue;
                 const searchMatch = state.searchQuery === '' || name.includes(state.searchQuery);
                 return statusMatch && filterMatch && searchMatch;
-            }));
+            });
+            updatePickMenu('school', shown.filter(a => matchesPick(a, 'year')));
+            updatePickMenu('year', shown.filter(a => matchesPick(a, 'school')));
+            const filtered = sortApps(shown.filter(a => matchesPick(a, 'school') && matchesPick(a, 'year')));
 
             state.currentFilteredList = filtered;
 
@@ -955,7 +1011,7 @@
             
             document.getElementById('pageTitle').innerText = tab === 'commands' ? 'Набор в команды' : 'Набор волонтеров';
             
-            document.getElementById('sortWrap').classList.toggle('hidden', tab !== 'volunteers');
+            ['pickWrap', 'sortWrap'].forEach(id => document.getElementById(id).classList.toggle('hidden', tab !== 'volunteers'));
             const stage3Btn = document.getElementById('status-stage3');
             if (tab === 'volunteers') {
                 stage3Btn.classList.remove('hidden');
