@@ -145,6 +145,29 @@
                         <i class="fas fa-chevron-down absolute right-4 top-1/2 transform -translate-y-1/2 text-primary text-xs pointer-events-none"></i>
                     </div>
 
+                    <!-- Только одна школа или один год рождения -->
+                    <div id="pickWrap" class="hidden flex gap-3 w-full sm:w-auto flex-1 xl:max-w-md">
+                        <div class="relative flex-1 min-w-0 sm:min-w-[10rem]">
+                            <select id="schoolFilter" onchange="applyPick('school', this.value)" aria-label="Школа" class="w-full bg-black/40 border border-white/10 rounded-xl pl-4 pr-9 py-3 sm:py-2 text-xs font-bold text-white truncate focus:outline-none focus:border-primary appearance-none cursor-pointer"></select>
+                            <i class="fas fa-chevron-down absolute right-4 top-1/2 transform -translate-y-1/2 text-primary text-xs pointer-events-none"></i>
+                        </div>
+                        <div class="relative flex-1 min-w-0 sm:min-w-[10rem]">
+                            <select id="yearFilter" onchange="applyPick('year', this.value)" aria-label="Год рождения" class="w-full bg-black/40 border border-white/10 rounded-xl pl-4 pr-9 py-3 sm:py-2 text-xs font-bold text-white truncate focus:outline-none focus:border-primary appearance-none cursor-pointer"></select>
+                            <i class="fas fa-chevron-down absolute right-4 top-1/2 transform -translate-y-1/2 text-primary text-xs pointer-events-none"></i>
+                        </div>
+                    </div>
+
+                    <!-- Порядок заявок набора -->
+                    <div id="sortWrap" class="hidden relative w-full sm:w-auto flex-1 xl:w-48 sm:min-w-[11rem]">
+                        <select id="sortSelect" onchange="applySort(this.value)" aria-label="Сортировка заявок" class="w-full bg-black/40 border border-white/10 rounded-xl pl-4 pr-10 py-3 sm:py-2 text-xs font-bold uppercase tracking-wider text-white focus:outline-none focus:border-primary appearance-none cursor-pointer">
+                            <option value="new">Сначала новые</option>
+                            <option value="school">По школам</option>
+                            <option value="older">По годам: старшие</option>
+                            <option value="younger">По годам: младшие</option>
+                        </select>
+                        <i class="fas fa-chevron-down absolute right-4 top-1/2 transform -translate-y-1/2 text-primary text-xs pointer-events-none"></i>
+                    </div>
+
                     <!-- Табы статусов -->
                     <div class="flex bg-black/40 rounded-xl p-1 border border-white/10 shrink-0 w-full sm:w-auto">
                         <button onclick="switchStatus('pending')" id="status-pending" class="flex-1 sm:flex-none px-3 py-2.5 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-bold uppercase bg-primary text-white transition text-center">Ожидают</button>
@@ -321,6 +344,8 @@
             activeStatus: 'pending',
             filterValue: 'all',
             searchQuery: '',
+            sortBy: 'new',
+            pick: { school: 'all', year: 'all' }, // выбранные школа и год, 'none' — не распознано
             commandsData: [],
             volunteersData: [],
             archive: { commands: null, volunteers: null }, // null — ещё не загружали
@@ -549,6 +574,80 @@
             renderViews();
         }
 
+        function applyPick(field, value) {
+            state.pick[field] = value;
+            renderViews();
+        }
+
+        function pickValue(app, field) {
+            return String((field === 'school' ? app.school && app.school.key : app.birth_year) || 'none');
+        }
+
+        function matchesPick(app, field) {
+            return state.pick[field] === 'all' || pickValue(app, field) === state.pick[field];
+        }
+
+        // В меню только то, что есть в открытой вкладке, с числом заявок. Второе меню учитывает выбор в первом
+        function updatePickMenu(field, apps) {
+            const school = field === 'school';
+            const options = new Map();
+            const add = (value, label) => {
+                if (!options.has(value)) options.set(value, { label, count: 0 });
+                return options.get(value);
+            };
+            const sorted = [...apps].sort(school
+                ? (a, b) => compareSchools(a.school, b.school)
+                : (a, b) => !a.birth_year - !b.birth_year || a.birth_year - b.birth_year);
+            sorted.forEach(a => {
+                const label = school ? (a.school ? a.school.name : 'Школа не распознана') : (a.birth_year || 'Год не распознан');
+                add(pickValue(a, field), label).count++;
+            });
+            // Выбранное не пропадает из меню, даже если таких заявок во вкладке нет
+            const select = document.getElementById(school ? 'schoolFilter' : 'yearFilter');
+            const current = state.pick[field];
+            if (current !== 'all' && !options.has(current)) {
+                const old = [...select.options].find(o => o.value === current);
+                add(current, old ? old.dataset.label : current);
+            }
+            select.innerHTML = `<option value="all">${school ? 'Все школы' : 'Все годы'}</option>`
+                + [...options].map(([value, o]) => `<option value="${esc(value)}" data-label="${esc(o.label)}">${esc(o.label)} (${o.count})</option>`).join('');
+            select.value = current;
+        }
+
+        function applySort(value) {
+            state.sortBy = value;
+            renderViews();
+        }
+
+        // Одна школа в разных написаниях приходит с сервера с одним и тем же school.key
+        function appGroup(app) {
+            if (state.sortBy === 'school') {
+                return app.school ? { key: app.school.key, title: app.school.name } : { key: '', title: 'Школа не распознана' };
+            }
+            return app.birth_year
+                ? { key: app.birth_year, title: `${app.birth_year} год рождения` }
+                : { key: '', title: 'Год рождения не распознан' };
+        }
+
+        // Школы по номеру, затем остальные по названию. Нераспознанные всегда в конце
+        function compareSchools(a, b) {
+            if (!a || !b) return !a - !b;
+            return (a.number ?? Infinity) - (b.number ?? Infinity) || a.key.localeCompare(b.key);
+        }
+
+        function compareYears(a, b) {
+            if (!a || !b) return !a - !b;
+            return state.sortBy === 'younger' ? b - a : a - b;
+        }
+
+        function sortApps(apps) {
+            if (state.sortBy === 'new') return apps;
+            const byName = (a, b) => extractName(a).localeCompare(extractName(b), 'ru');
+            return [...apps].sort(state.sortBy === 'school'
+                ? (a, b) => compareSchools(a.school, b.school) || compareYears(a.birth_year, b.birth_year) || byName(a, b)
+                : (a, b) => compareYears(a.birth_year, b.birth_year) || byName(a, b));
+        }
+
         function handleSearch(value) {
             state.searchQuery = value.toLowerCase().trim();
             renderViews();
@@ -613,13 +712,16 @@
 
         function renderVolunteers() {
             const container = document.getElementById('sec-volunteers');
-            const filtered = currentApps().filter(a => {
+            const shown = currentApps().filter(a => {
                 const name = extractName(a).toLowerCase();
                 const statusMatch = matchesStatus(a);
                 const filterMatch = state.filterValue === 'all' || a.recruitment_slug === state.filterValue;
                 const searchMatch = state.searchQuery === '' || name.includes(state.searchQuery);
                 return statusMatch && filterMatch && searchMatch;
             });
+            updatePickMenu('school', shown.filter(a => matchesPick(a, 'year')));
+            updatePickMenu('year', shown.filter(a => matchesPick(a, 'school')));
+            const filtered = sortApps(shown.filter(a => matchesPick(a, 'school') && matchesPick(a, 'year')));
 
             state.currentFilteredList = filtered;
 
@@ -628,8 +730,22 @@
                 return;
             }
 
+            const grouped = state.sortBy !== 'new';
+            const counts = new Map();
+            if (grouped) filtered.forEach(a => { const { key } = appGroup(a); counts.set(key, (counts.get(key) || 0) + 1); });
+            let lastKey = null;
+
             container.innerHTML = filtered.map((app, index) => {
                 const name = extractName(app);
+                let heading = '';
+                if (grouped) {
+                    const group = appGroup(app);
+                    if (group.key !== lastKey) {
+                        heading = `<h3 class="col-span-full mt-2 px-1 text-sm md:text-base font-black text-white">${esc(group.title)} <span class="text-gray-500">${counts.get(group.key)}</span></h3>`;
+                        lastKey = group.key;
+                    }
+                }
+                const about = [app.school && app.school.name, app.birth_year && `${app.birth_year} г.р.`].filter(Boolean).join(', ');
                 const recruitTitle = app.recruitment_title || app.recruitment_slug || 'Волонтерство';
                 
                 let borderColor = 'border-l-primary'; // pending
@@ -637,13 +753,14 @@
                 if (state.activeStatus === 'stage_3') borderColor = 'border-l-purple-500';
                 if (state.activeStatus === 'archive') borderColor = 'border-l-gray-500';
 
-                return `
+                return `${heading}
                 <div class="app-card p-5 md:p-6 border-l-4 ${borderColor}" onclick="openModal(${index})">
                     <div class="flex justify-between items-start mb-3 md:mb-4 gap-2">
                         <span class="text-[9px] font-black uppercase px-2 py-1 bg-white/10 text-white rounded truncate">${esc(recruitTitle)}</span>
                         <span class="text-[10px] text-gray-500 shrink-0">${new Date(app.created_at).toLocaleDateString()}</span>
                     </div>
                     <h4 class="text-lg md:text-xl font-bold text-white mb-1 line-clamp-1">${esc(name)}</h4>
+                    ${about ? `<p class="text-xs text-gray-300 mb-2 truncate">${esc(about)}</p>` : ''}
                     ${cardFooterHtml(app, 'Посмотреть ответы...', index)}
                 </div>
                 `;
@@ -894,6 +1011,7 @@
             
             document.getElementById('pageTitle').innerText = tab === 'commands' ? 'Набор в команды' : 'Набор волонтеров';
             
+            ['pickWrap', 'sortWrap'].forEach(id => document.getElementById(id).classList.toggle('hidden', tab !== 'volunteers'));
             const stage3Btn = document.getElementById('status-stage3');
             if (tab === 'volunteers') {
                 stage3Btn.classList.remove('hidden');
